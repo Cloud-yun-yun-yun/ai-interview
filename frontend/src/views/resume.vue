@@ -133,7 +133,7 @@ onUnmounted(() => {
           @row-click="handleRowClick"
           row-style="{ cursor: 'pointer' }"
       >
-        <el-table-column prop="name" label="简历名称" min-width="250">
+        <el-table-column prop="name" label="简历名称" min-width="150">
           <template #default="scope">
             <div class="name-with-icon">
               <el-icon><Document /></el-icon>
@@ -142,13 +142,13 @@ onUnmounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column prop="textLength" label="简历字数" width="200">
+        <el-table-column prop="textLength" label="简历字数" min-width="120">
           <template #default="scope">
             <span>{{ scope.row.textLength }} 字</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="分析状态" width="150" align="center">
+        <el-table-column label="分析状态" min-width="100" align="center">
           <template #default="scope">
             <template v-if="scope.row.asyncTaskStatus">
               <!-- 用 flex 容器包裹图标和文字 -->
@@ -168,7 +168,7 @@ onUnmounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column prop="interviewStatus" label="面试状态" width="150" align="center">
+        <el-table-column prop="interviewStatus" label="面试状态" min-width="100" align="center">
           <template #default="scope">
             <el-tag
                 :type="scope.row.interviewStatus === 'ACCEPT' ? 'success' : 'warning'"
@@ -179,7 +179,7 @@ onUnmounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="200" fixed="right" align="center">
+        <el-table-column label="操作" min-width="100" fixed="right" align="center">
           <template #default="scope">
             <el-button
                 type="primary"

@@ -20,6 +20,10 @@ const handleRegister = async ()=>{
     ElMessage.error('必填项为空')
     return
   }
+  if(registerForm.value.password !== registerForm.value.verifyPassword){
+    ElMessage.error('两次输入的密码不一致')
+    return
+  }
   const res:AxiosResponse<Result> = await register(registerForm.value)
   if(res.data.code!=200){
     ElMessage.error('注册失败，稍后重试')
@@ -62,7 +66,7 @@ const goToLogin = ()=>{
 
         <el-form-item>
           <el-input
-              v-model="registerForm.password"
+              v-model="registerForm.verifyPassword"
               type="password"
               placeholder="确认密码"
               show-password
@@ -100,7 +104,7 @@ const goToLogin = ()=>{
 
 /*用 div 代替 el-card，去掉自带的内边距干扰 */
 .register-box {
-  width: 420px;
+  width: 25%;
   background: #ffffff;
   padding: 40px 40px 50px 40px;
   border-radius: 20px; /* 圆角 */

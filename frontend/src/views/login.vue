@@ -29,7 +29,7 @@ const handleLogin = async ()=>{
   }
   ElMessage.success('登录成功')
   const redirect = route.query.redirect as string
-  router.push(redirect || '/backend/upload')
+  router.push(redirect || '/backend/dashboard')
 }
 const goToRegister = ()=>{
   console.log("去注册")
@@ -92,7 +92,7 @@ const goToRegister = ()=>{
 
 /*用 div 代替 el-card，去掉自带的内边距干扰 */
 .login-box {
-  width: 420px;
+  width: 25%;
   background: #ffffff;
   padding: 40px 40px 50px 40px;
   border-radius: 20px; /* 圆角 */

@@ -28,12 +28,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         {
-          path: '/backend/upload',
-          name: 'upload',
-          component: () => import('@/views/resumeUpload.vue'),
+          path: '/backend/dashboard',
+          name: 'dashboard',
+          component: () => import('@/views/dashboard.vue'),
           meta: {
-            title: '上传简历',
-            icon: 'DocumentAdd'
+            title: '工作台',
+            icon: 'DataBoard'
           }
         },
         {
@@ -137,14 +137,14 @@ function isAuthenticated(): boolean {
 
 router.beforeEach((to, _from) => {
   if (to.meta.root) {
-    return isAuthenticated() ? { path: '/backend/upload' } : { name: 'Login' }
+    return isAuthenticated() ? { path: '/backend/dashboard' } : { name: 'Login' }
   }
   if (to.meta.requiresAuth && !isAuthenticated()) {
     const redirectPath = to.fullPath === '/login' ? undefined : to.fullPath;
     return { path: '/login', query: { redirect: redirectPath } }
   }
   if (to.meta.guest && isAuthenticated()) {
-    return { path: '/backend/upload' }
+    return { path: '/backend/dashboard' }
   }
   return true
 })

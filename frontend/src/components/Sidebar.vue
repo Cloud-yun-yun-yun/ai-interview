@@ -1,42 +1,38 @@
 <script setup lang="ts">
-import {ArrowLeft, DocumentAdd, Files, List, Monitor, Reading, Upload} from "@element-plus/icons-vue";
+import { DataBoard, Monitor, Files, Reading } from "@element-plus/icons-vue";
 
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
 
 const router = useRouter()
 
-const backendRoute = router.options.routes.find(r => r.path === '/backend')
-const allMenus = backendRoute ? backendRoute.children : []
-const resumeMenus = allMenus.slice(0, 4)
-const knowledgeMenus = allMenus.slice(4,6)
-
-const getIcon = (iconName: string) => {
-  const icons = { Reading, DocumentAdd, Files, List, Monitor, Upload }
-  return icons[iconName] || Files
-}
+const menus = [
+  { path: '/backend/dashboard', title: '工作台', icon: DataBoard },
+  { path: '/backend/interview', title: '开始面试', icon: Monitor },
+  { path: '/backend/resume', title: '简历管理', icon: Files },
+  { path: '/backend/knowledgeBase', title: '知识库', icon: Reading }
+]
 
 const handleMenuClick = (path: string) => {
   router.push(path)
 }
-
-const handleLogout = async () => {
-  try {
-    await ElMessageBox.confirm('确定要退出登录吗？', '退出确认', {
-      confirmButtonText: '退出',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
-    router.push('/login')
-    localStorage.removeItem('token')
-  } catch {
-  }
-}
 </script>
 
 <template>
-  <el-aside width="230px" class="my-aside">
-    <el-scrollbar >
+  <el-aside width="100%" class="my-aside">
+    <div class="brand">
+      <svg class="brand-cloud" viewBox="0 0 640 512" aria-hidden="true">
+        <defs>
+          <linearGradient id="cloudGradient" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#9ec5ff" />
+            <stop offset="100%" stop-color="#626aef" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#cloudGradient)" d="M537.6 226.6c4.1-10.7 6.4-22.4 6.4-34.6 0-53-43-96-96-96-19.7 0-38.2 6-53.3 16.2C367 64.2 315.3 32 256 32c-88.4 0-160 71.6-160 160 0 2.7.1 5.4.2 8.1C40.2 219.8 0 269.8 0 328c0 61.9 50.1 112 112 112h416c61.9 0 112-50.1 112-112 0-44.9-26.4-83.6-64.4-101.4z" />
+      </svg>
+      <span class="brand-name">云端面试</span>
+    </div>
+
+    <el-scrollbar>
       <el-menu
           class="my-menu"
           background-color="#fff"
@@ -44,39 +40,19 @@ const handleLogout = async () => {
           :default-active="$route.path"
           text-color="#303133"
       >
-        <div class="menu-group-title">面试准备</div>
-          <el-menu-item
-              v-for="item in resumeMenus"
-              :key="item.path"
-              :index="item.path"
-              @click="handleMenuClick(item.path)"
-              style="height: 60px; line-height: 60px; font-size: 16px;"
-          >
-            <el-icon class="sidebar-icon">
-              <component :is="getIcon(item.meta?.icon as string)" />
-            </el-icon>
-            <template #title>{{ item.meta.title }}</template>
-          </el-menu-item>
-
-
-        <div class="menu-group-title">知识库</div>
-          <el-menu-item
-              v-for="item in knowledgeMenus"
-              :key="item.path"
-              :index="item.path"
-              @click="handleMenuClick(item.path)"
-              style="height: 60px; line-height: 60px; font-size: 16px;"
-          >
-            <el-icon class="sidebar-icon">
-              <component :is="getIcon(item.meta?.icon as string)" />
-            </el-icon>
-            <template #title>{{ item.meta.title }}</template>
-          </el-menu-item>
+        <el-menu-item
+            v-for="item in menus"
+            :key="item.path"
+            :index="item.path"
+            @click="handleMenuClick(item.path)"
+        >
+          <el-icon class="sidebar-icon">
+            <component :is="item.icon" />
+          </el-icon>
+          <template #title>{{ item.title }}</template>
+        </el-menu-item>
       </el-menu>
     </el-scrollbar>
-    <div class="footer">
-      <el-button type="danger" link :icon="ArrowLeft" @click="handleLogout">退出登录</el-button>
-    </div>
   </el-aside>
 </template>
 
@@ -86,18 +62,38 @@ const handleLogout = async () => {
   flex-direction: column;
   height: 100%;
 }
-.menu-group-title {
-  padding: 20px 20px 8px;
-  font-size: 15px;
-  color: #626aef;
-  font-weight: bold;
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 20px 20px;
 }
+
+.brand-cloud {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 5px rgba(98, 106, 239, 0.3));
+}
+
+.brand-name {
+  font-size: 20px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #6ba8ff, #626aef);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  white-space: nowrap;
+}
+
 .sidebar-icon {
   background-color: #f0f2ff;
   padding: 2px;
   border-radius: 4px;
 }
-.my.my-menu {
+
+.my-menu {
   border-right: none;
 }
 
@@ -106,6 +102,7 @@ const handleLogout = async () => {
   border-radius: 8px;
   height: 50px;
   line-height: 50px;
+  font-size: 16px;
 }
 
 .my-menu :deep(.el-menu-item.is-active) {
@@ -116,12 +113,5 @@ const handleLogout = async () => {
 
 .my-menu :deep(.el-menu-item:hover) {
   background-color: #f5f7fa;
-}
-
-.my-aside :deep(.el-scrollbar__wrap) {
-}
-.footer{
-  margin-bottom: 10px;
-
 }
 </style>

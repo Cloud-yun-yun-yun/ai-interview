@@ -152,7 +152,7 @@ onMounted(async () => {
         empty-text="暂无知识库"
         @row-click="handleRowClick"
     >
-      <el-table-column label="知识库名称" min-width="250">
+      <el-table-column label="知识库名称" min-width="200">
         <template #default="scope">
           <div class="name-with-icon">
             <el-icon><Document /></el-icon>
@@ -161,19 +161,21 @@ onMounted(async () => {
         </template>
       </el-table-column>
 
-      <el-table-column prop="fileSize" label="文件大小" width="160">
+
+
+      <el-table-column prop="fileSize" label="文件大小" min-width="120">
         <template #default="scope">
           <span>{{ scope.row.fileSize }}</span>
         </template>
       </el-table-column>
 
-      <el-table-column prop="uploadTime" label="上传时间" width="180">
+      <el-table-column prop="uploadTime" label="上传时间" min-width="160">
         <template #default="scope">
           <span>{{ scope.row.uploadTime }}</span>
         </template>
       </el-table-column>
 
-      <el-table-column label="向量化状态" width="140" align="center">
+      <el-table-column label="向量化状态" min-width="140" align="center">
         <template #default="scope">
           <template v-if="scope.row.vectorStatus">
             <div
@@ -194,7 +196,7 @@ onMounted(async () => {
         </template>
       </el-table-column>
 
-      <el-table-column label="出题状态" width="120" align="center">
+      <el-table-column label="出题状态" min-width="120" align="center">
         <template #default="scope">
           <div
               class="status-text-wrapper"
@@ -210,7 +212,7 @@ onMounted(async () => {
         </template>
       </el-table-column>
 
-      <el-table-column label="操作" width="200" fixed="right" align="center">
+      <el-table-column label="操作" min-width="100" fixed="right" align="center">
         <template #default="scope">
           <el-button type="primary" link :icon="Edit"
                      :disabled="scope.row.questionGenStatus === 'COMPLETED'

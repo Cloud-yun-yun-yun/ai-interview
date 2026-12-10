@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {onMounted, ref} from 'vue'
 import { useRouter } from 'vue-router'
-import {Document, Collection, Loading, ChatLineSquare, Microphone} from '@element-plus/icons-vue'
+import {Document, Collection, Loading, ChatLineSquare, Microphone, ArrowLeft} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
 import {createInterviewWithKb, createInterviewWithResume, getResumeList, getKnowledgeBaseList, createVoiceInterviewSession,
   type ResumeVO, type KnowledgeBaseVO} from "@/api/business.ts";
@@ -180,7 +180,8 @@ onMounted(async () => {
 
 <style scoped>
 .interview-prep-container {
-  min-height: 80vh;
+  height: 100%;
+  box-sizing: border-box;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -194,8 +195,8 @@ onMounted(async () => {
   border-radius: 20px;
   padding: 40px;
   box-sizing: border-box;
+  position: relative;
 }
-
 .section-title {
   font-size: 16px;
   font-weight: 600;
