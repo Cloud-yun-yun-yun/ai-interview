@@ -68,8 +68,9 @@ onMounted(loadSessions)
 
 const isInProgress = (s: VoiceRecordVO) => s.sessionStatus === 'CREATED'
 
-const handleContinue = (s: VoiceRecordVO) => {
-  router.push(`/backend/voice/interview/exam/${s.sessionId}`)
+const handleContinue = (_s: VoiceRecordVO) => {
+  // 语音页当前为端到端直连演示，不依赖具体 sessionId
+  router.push('/backend/voice/interview/exam')
 }
 
 const statusMap: Record<AsyncTaskStatus, { icon: any; text: string; color: string }> = {

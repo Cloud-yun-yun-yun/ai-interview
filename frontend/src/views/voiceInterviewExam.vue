@@ -1,789 +1,528 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, onMounted } from "vue";
-import { useRouter ,useRoute } from "vue-router";
-import { Mute, Microphone, Promotion, RefreshRight } from "@element-plus/icons-vue";
-import { ElMessage } from "element-plus";
-import type { VoiceTurnVO, VoiceSessionVO } from "@/api/business.ts";
-
-// ==================== 假数据（语音后端已下线，视图保留供后续复用） ====================
-// 模拟一个 3 题的语音面试：题目固定，作答后推进回合，最后一题结束。
-const MOCK_QUESTIONS = [
-  '请做一个简短的自我介绍。',
-  '聊聊你最熟悉的一个项目，以及你在其中的角色。',
-  '你认为一名优秀的工程师最重要的特质是什么？'
-]
-
-let mockTurnIndex = 0
-
-const makeSession = (turnIndex: number): VoiceSessionVO => ({
-  sessionId: route.params.sessionId as string || 'mock-session',
-  userId: 0,
-  currentTurn: turnIndex,
-  totalTurns: MOCK_QUESTIONS.length,
-  sessionStatus: turnIndex >= MOCK_QUESTIONS.length ? 'FINISHED' : 'CREATED',
-  evaluationStatus: 'COMPLETED' as any,
-  resumeId: 0,
-  introAudioUrl: '',
-  createTime: '',
-  sessionName: '语音面试（演示）',
-  totalScore: 88,
-  type: 'voice',
-  questionGenStatus: 'COMPLETED'
-})
-
-const makeTurn = (turnIndex: number): VoiceTurnVO => ({
-  sessionId: route.params.sessionId as string || 'mock-session',
-  turnIndex,
-  questionContent: MOCK_QUESTIONS[Math.min(turnIndex, MOCK_QUESTIONS.length - 1)] || '',
-  questionAudioUrl: ''
-})
-
-const getVoiceCurrentTurn = async (_sessionId: string): Promise<VoiceTurnVO> =>
-  makeTurn(mockTurnIndex)
-
-const getVoiceSession = async (_sessionId: string): Promise<VoiceSessionVO> =>
-  makeSession(mockTurnIndex)
-
-const uploadVoiceAudio = async (_sessionId: string, _file: Blob, _filename?: string): Promise<string> =>
-  'mock-audio-key'
-
-const submitVoiceTurn = async (_dto: any): Promise<VoiceSessionVO> => {
-  mockTurnIndex += 1
-  return makeSession(mockTurnIndex)
-}
-// ==================== 假数据结束 ====================
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { Close, Microphone, Mute, Phone } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import robotFace from '@/assets/robot_face.png'
+import { getVoiceApiKey } from '@/utils/chatConfig'
+import { OmniRealtimeClient, buildInstructions } from '@/utils/omniRealtime'
+import { createRecorder, sendPcmInChunks, PcmPlayer } from '@/utils/audio'
+import type { RecorderHandlers } from '@/utils/audio'
 
 const router = useRouter()
-const route = useRoute()
-// ---------- 页面状态 ----------
-const inputText = ref('')
-const interimText = ref('')
-const isListening = ref(false)
-const submitting = ref(false)
-const isGenerating = ref(false) // 出题中（QUEUED/PROCESSING）
 
-// AI 回复相关状态
-const aiReplyText = ref('') // 后端返回的问题文本
-const questionAudioUrl = ref('')
-const currentTurn = ref<VoiceTurnVO | null>(null) // 后端返回的回合数据
-const sessionInfo = ref<VoiceSessionVO | null>(null) // 当前会话
-const sessionId = ref('') // 当前会话 id
-const isPlayingAudio = ref(false) // 控制音浪特效
-const isFinished = ref(false) // 是否已全部答完（播放结尾语）
-const currentAudio = ref<HTMLAudioElement | null>(null)
+// ==================== 页面状态 ====================
+/** idle 未开始 / connecting 连接中 / connected 已连接 / listening 聆听 / thinking 思考 / speaking 播放 / closed 关闭 */
+const state = ref('idle')
+const statusText = ref('准备就绪，点击下方电话按钮开始面试')
+const timerText = ref('00:00:00')
+const transcript = ref('')
+const micOn = ref(false)
+const interviewStarted = ref(false)
+const disconnected = ref(false)
+const finished = ref(false)
 
-// 动态获取进度条
-const progressPercent = computed(() => {
-  const total = sessionInfo.value?.totalTurns || 0
-  if (total === 0) return 0
-  const current = currentTurn.value?.turnIndex ?? 0
-  return Math.min(Math.round((current / total) * 100), 100)
-})
-let delayTimer: ReturnType<typeof setTimeout> | null = null
-let typewriterTimer: ReturnType<typeof setInterval> | null = null
-let pollTimer: ReturnType<typeof setTimeout> | null = null
+const startedAt = ref(0)
+let timerHandle: ReturnType<typeof setInterval> | null = null
+let uploadWatchdog: ReturnType<typeof setTimeout> | null = null
+let replyWatchdog: ReturnType<typeof setTimeout> | null = null
+let manualClose = false
 
-// ---------- 录音相关（WAV / PCM） ----------
-let audioContext: AudioContext | null = null
-let mediaStream: MediaStream | null = null
-let scriptProcessor: ScriptProcessorNode | null = null
-let sourceNode: MediaStreamAudioSourceNode | null = null
-let pcmChunks: Float32Array[] = []
-let recordingSampleRate = 16000
-let recordedBlob: Blob | null = null // 已录制完成的音频，等待提交
+// 配置摘要：测试阶段不做后端读取，简历/JD 暂用占位
+// API Key 每次开始时读取：界面配置优先，未配置回退到 .env.local 的 VITE_ALIYUN_APIKEY
+const resumeText = ref('')
+const jd = ref('')
+const resumeSummary = computed(() => (resumeText.value ? `已载入 ${resumeText.value.length} 字` : '未填写'))
+const jdSummary = computed(() => (jd.value ? '已填写' : '未填写'))
+const isSpeaking = computed(() => state.value === 'speaking')
+
+let client: OmniRealtimeClient | null = null
+let recorder: Awaited<ReturnType<typeof createRecorder>> | null = null
+let player: PcmPlayer | null = null
+
+// 转录文本清洗：去掉偶发的语音风格标签
+function cleanTranscript(text: string) {
+  return String(text || '')
+    .replace(/<tags\b[^>]*>[\s\S]*?<\/tags\s*>/gi, '')
+    .replace(/<\/?tags\b[^>]*>/gi, '')
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9_-]*\s*\/?>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+const displayTranscript = computed(() => cleanTranscript(transcript.value))
+
+function formatDuration(seconds: number) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`
+}
+
+function clearWatchdogs() {
+  if (uploadWatchdog) { clearTimeout(uploadWatchdog); uploadWatchdog = null }
+  if (replyWatchdog) { clearTimeout(replyWatchdog); replyWatchdog = null }
+}
+
+function armUploadWatchdog() {
+  if (uploadWatchdog) clearTimeout(uploadWatchdog)
+  uploadWatchdog = setTimeout(() => {
+    uploadWatchdog = null
+    if (finished.value || disconnected.value) return
+    statusText.value = '录音处理超时，请重新点击麦克风再说一次'
+    micOn.value = false
+    state.value = 'connected'
+  }, 15000)
+}
+
+function armReplyWatchdog() {
+  if (replyWatchdog) clearTimeout(replyWatchdog)
+  replyWatchdog = setTimeout(() => {
+    replyWatchdog = null
+    if (finished.value || disconnected.value) return
+    statusText.value = 'AI 未回复，请重新点击麦克风再说一次'
+    micOn.value = false
+    state.value = 'connected'
+  }, 20000)
+}
+
+function startTimer() {
+  timerHandle = setInterval(() => {
+    if (!startedAt.value) return
+    timerText.value = formatDuration(Math.floor((Date.now() - startedAt.value) / 1000))
+  }, 1000)
+}
+
+/** 连接断开 / 异常：取消本次面试，回到未开始态 */
+function resetInterview(reason?: string) {
+  if (finished.value || disconnected.value) return
+  disconnected.value = true
+  manualClose = true
+  clearWatchdogs()
+  if (timerHandle) { clearInterval(timerHandle); timerHandle = null }
+  startedAt.value = 0
+  timerText.value = '00:00:00'
+  recorder?.stop()
+  player?.stop()
+  client?.close()
+  client = null
+  micOn.value = false
+  state.value = 'idle'
+  interviewStarted.value = false
+  transcript.value = ''
+  statusText.value = '连接已断开，请点击绿色按钮重新开始面试'
+  ElMessage.warning(reason || '面试已中断，请重新开始')
+  console.warn('[voiceInterview] WebSocket 断开：' + (reason || '未知原因'))
+}
+
+/** 点击绿色电话按钮：建立 WSS 连接，开始面试 */
+async function startInterview() {
+  if (finished.value || interviewStarted.value) return
+  const apiKey = getVoiceApiKey()
+  if (!apiKey) {
+    ElMessage.warning('请先在工作台「模型配置」中填写语音 API Key，或在 frontend/.env.local 中设置 VITE_ALIYUN_APIKEY')
+    return
+  }
+
+  disconnected.value = false
+  manualClose = false
+  interviewStarted.value = true
+
+  player?.unlock()
+
+  const instructions = buildInstructions(resumeText.value, jd.value)
+  startedAt.value = Date.now()
+  statusText.value = '正在连接…'
+  state.value = 'connecting'
+  clearWatchdogs()
+  startTimer()
+
+  client = new OmniRealtimeClient({
+    onState: (s) => {
+      state.value = s
+      if (s === 'closed' && !manualClose && !disconnected.value) {
+        resetInterview('连接已关闭')
+      }
+    },
+    onStatus: (text) => { statusText.value = text },
+    onText: (delta) => {
+      transcript.value += delta
+      if (replyWatchdog) { clearTimeout(replyWatchdog); replyWatchdog = null }
+    },
+    onAudio: (delta) => {
+      player?.push(delta)
+      if (replyWatchdog) { clearTimeout(replyWatchdog); replyWatchdog = null }
+    },
+    onAudioDone: () => player?.finish(),
+    onError: (message) => resetInterview(message),
+  })
+  client.connect(apiKey, instructions)
+}
+
+/** 点击麦克风：开始录音 / 结束录音并提交 */
+async function toggleMic() {
+  if (finished.value || disconnected.value) return
+  if (!client) {
+    ElMessage.info('请先点击绿色电话按钮开始面试')
+    return
+  }
+  if (micOn.value) {
+    recorder?.stop()
+    statusText.value = '录音结束，正在读取录音…'
+    armUploadWatchdog()
+    return
+  }
+  if (!recorder) {
+    statusText.value = '录音设备尚未就绪'
+    return
+  }
+  player?.stop()
+  micOn.value = true
+  state.value = 'listening'
+  statusText.value = '正在启动麦克风…'
+  try {
+    await recorder.start()
+  } catch (e) {
+    micOn.value = false
+    state.value = 'connected'
+    statusText.value = '无法启动麦克风：' + ((e as Error)?.message || '未知错误')
+  }
+}
+
+const recorderHandlers: RecorderHandlers = {
+  onStart: () => {
+    if (disconnected.value || finished.value) return
+    micOn.value = true
+    state.value = 'listening'
+    statusText.value = '正在聆听…（再次点击麦克风结束）'
+  },
+  onStop: async (base64) => {
+    micOn.value = false
+    clearWatchdogs()
+    if (disconnected.value || finished.value) return
+    if (!client || !base64) {
+      statusText.value = base64 ? '连接已断开' : '未采集到声音，请重试'
+      return
+    }
+    statusText.value = '正在上传录音…'
+    const chunks = await sendPcmInChunks(
+      (b) => client!.sendAudio(b),
+      base64,
+      (sent, total) => {
+        if (disconnected.value || finished.value) return
+        statusText.value = `正在上传录音（${sent}/${total} 块）…`
+      }
+    )
+    if (disconnected.value || finished.value) return
+    statusText.value = `已上传录音（${chunks} 块），等待回复…`
+    armReplyWatchdog()
+    client.commitAudio()
+  },
+  onError: (message) => {
+    micOn.value = false
+    clearWatchdogs()
+    if (disconnected.value || finished.value) return
+    statusText.value = '录音失败：' + message
+  },
+}
+
+/** 点击红色 X：结束面试并退出 */
+function finishInterview() {
+  if (disconnected.value) { router.back(); return }
+  if (finished.value) return
+  finished.value = true
+  manualClose = true
+  if (timerHandle) clearInterval(timerHandle)
+  recorder?.stop()
+  player?.stop()
+  clearWatchdogs()
+  client?.close()
+  client = null
+  micOn.value = false
+  ElMessage.success('面试已结束')
+  router.back()
+}
 
 onMounted(async () => {
+  player = new PcmPlayer({
+    onStart: () => {
+      if (disconnected.value || finished.value) return
+      state.value = 'speaking'
+      statusText.value = 'AI 面试官正在提问…'
+    },
+    onEnd: () => {
+      if (!finished.value && !disconnected.value && state.value === 'speaking') {
+        state.value = 'connected'
+        statusText.value = '点击麦克风回答，或结束面试'
+      }
+    },
+    onError: (message) => {
+      if (disconnected.value || finished.value) return
+      statusText.value = '语音播放失败：' + message
+    },
+  })
   try {
-    sessionId.value = route.params.sessionId as string
-    currentTurn.value = await getVoiceCurrentTurn(sessionId.value)
-    sessionInfo.value = await getVoiceSession(sessionId.value)
-    playText(currentTurn.value?.questionContent || '')
-    startReply()
-  } catch (error) {
-    console.error(error)
-    ElMessage.error('语音面试会话初始化失败')
+    recorder = await createRecorder(recorderHandlers)
+  } catch (e) {
+    statusText.value = '麦克风不可用，请检查浏览器权限：' + ((e as Error)?.message || '')
   }
 })
-
-// ---------- 打字机 ----------
-const playText = (fullText: string) => {
-  if (delayTimer) clearTimeout(delayTimer)
-  if (typewriterTimer) clearInterval(typewriterTimer)
-  aiReplyText.value = ''
-  delayTimer = window.setTimeout(() => {
-    let index = 0
-    typewriterTimer = window.setInterval(() => {
-      if (index < fullText.length) {
-        aiReplyText.value += fullText.charAt(index)
-        index++
-      } else if (typewriterTimer) {
-        clearInterval(typewriterTimer)
-      }
-    }, 80)
-  }, 300)
-}
-
-// ---------- 音频播放（单实例 + 播放状态） ----------
-const startReply = () => {
-  // 全部答完后，"重新播放"重播结束语
-  if (isFinished.value) {
-    playOutroAudio()
-    return
-  }
-  const audioUrl = currentTurn.value?.questionAudioUrl
-  if (!audioUrl) {
-    ElMessage.warning('当前没有问题音频')
-    return
-  }
-  questionAudioUrl.value = audioUrl
-  currentAudio.value?.pause()
-  const audio = new Audio(audioUrl)
-  currentAudio.value = audio
-  audio.onplay = () => { isPlayingAudio.value = true }
-  audio.onended = () => { isPlayingAudio.value = false }
-  audio.onerror = () => { isPlayingAudio.value = false }
-  audio.play().catch(err => {
-    isPlayingAudio.value = false
-    console.error('播放失败:', err)
-    ElMessage.warning('请点击"重新播放"按钮重试')
-  })
-}
-
-// ---------- 录音控制 ----------
-const toggleListening = async () => {
-  if (isListening.value) {
-    recordedBlob = await stopRecording()
-    if (recordedBlob) {
-      inputText.value = '已录音，点击"发送"提交'
-    }
-  } else {
-    recordedBlob = null
-    await startRecording()
-  }
-}
-
-const startRecording = async () => {
-  try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    // 优先 16kHz（Qwen ASR 采样率）；不支持的浏览器回退默认采样率，实际值内嵌在 WAV 头
-    try {
-      audioContext = new AudioContext({ sampleRate: 16000 })
-    } catch {
-      audioContext = new AudioContext()
-    }
-    recordingSampleRate = audioContext.sampleRate
-    if (audioContext.state === 'suspended') {
-      await audioContext.resume()
-    }
-    sourceNode = audioContext.createMediaStreamSource(mediaStream)
-    scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1)
-    pcmChunks = []
-    scriptProcessor.onaudioprocess = (e) => {
-      pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))
-    }
-    // 通过静音 gain 节点保持音频图活跃，同时避免麦克风回放产生回声
-    const gain = audioContext.createGain()
-    gain.gain.value = 0
-    sourceNode.connect(scriptProcessor)
-    scriptProcessor.connect(gain)
-    gain.connect(audioContext.destination)
-    isListening.value = true
-    inputText.value = ''
-    interimText.value = ''
-  } catch (e) {
-    console.error(e)
-    ElMessage.error('无法访问麦克风，请检查权限')
-  }
-}
-
-const stopRecording = async (): Promise<Blob | null> => {
-  if (!scriptProcessor || !audioContext) {
-    isListening.value = false
-    return null
-  }
-  scriptProcessor.onaudioprocess = null
-  scriptProcessor.disconnect()
-  sourceNode?.disconnect()
-  mediaStream?.getTracks().forEach(t => t.stop())
-  mediaStream = null
-  audioContext.close()
-  audioContext = null
-  scriptProcessor = null
-  sourceNode = null
-  isListening.value = false
-  if (pcmChunks.length === 0) {
-    return null
-  }
-  const wav = encodeWav(pcmChunks, recordingSampleRate)
-  return new Blob([wav], { type: 'audio/wav' })
-}
-
-// 16-bit 单声道 PCM -> WAV
-function encodeWav(chunks: Float32Array[], sampleRate: number): ArrayBuffer {
-  const numChannels = 1
-  const bytesPerSample = 2
-  const totalSamples = chunks.reduce((n, c) => n + c.length, 0)
-  const buffer = new ArrayBuffer(44 + totalSamples * numChannels * bytesPerSample)
-  const view = new DataView(buffer)
-
-  const writeString = (offset: number, str: string) => {
-    for (let i = 0; i < str.length; i++) {
-      view.setUint8(offset + i, str.charCodeAt(i))
-    }
-  }
-
-  writeString(0, 'RIFF')
-  view.setUint32(4, 36 + totalSamples * numChannels * bytesPerSample, true)
-  writeString(8, 'WAVE')
-  writeString(12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, numChannels, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * numChannels * bytesPerSample, true)
-  view.setUint16(32, numChannels * bytesPerSample, true)
-  view.setUint16(34, 16, true)
-  writeString(36, 'data')
-  view.setUint32(40, totalSamples * numChannels * bytesPerSample, true)
-
-  let offset = 44
-  for (const chunk of chunks) {
-    for (let i = 0; i < chunk.length; i++) {
-      const s = Math.max(-1, Math.min(1, chunk[i]))
-      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true)
-      offset += 2
-    }
-  }
-  return buffer
-}
-
-// ---------- 提交 + 轮询 ----------
-const handleSend = async () => {
-  if (submitting.value) return
-  if (!currentTurn.value) {
-    ElMessage.warning('当前没有题目')
-    return
-  }
-  // 若还在录音，先停止拿到音频；否则用上次已录好的音频
-  let blob = recordedBlob
-  if (isListening.value) {
-    blob = await stopRecording()
-    recordedBlob = blob
-  }
-  if (!blob || blob.size === 0) {
-    ElMessage.warning('请先点击麦克风录音')
-    return
-  }
-  submitting.value = true
-  try {
-    const key = await uploadVoiceAudio(sessionId.value, blob, 'answer.wav')
-    const vo = await submitVoiceTurn({
-      sessionId: sessionId.value,
-      userAudioKey: key,
-      turnIndex: currentTurn.value.turnIndex,
-    })
-    sessionInfo.value = vo
-    recordedBlob = null
-    inputText.value = ''
-    handleSubmitResult(vo)
-  } catch (e) {
-    console.error(e)
-    ElMessage.error('提交失败，请重试')
-  } finally {
-    submitting.value = false
-  }
-}
-
-const handleSubmitResult = (vo: VoiceSessionVO) => {
-  if (vo.sessionStatus === 'FINISHED') {
-    playOutroAndLeave(vo)
-    return
-  }
-  const status = vo.questionGenStatus
-  if (status === 'QUEUED' || status === 'PROCESSING') {
-    isGenerating.value = true
-    pollUntilReady()
-  } else if (status === 'COMPLETED') {
-    isGenerating.value = false
-    fetchAndPlayCurrentTurn()
-  } else if (status === 'FAILED') {
-    isGenerating.value = false
-    ElMessage.error('出题失败，请重试')
-  }
-}
-
-const pollUntilReady = () => {
-  if (pollTimer) clearTimeout(pollTimer)
-  pollTimer = window.setTimeout(async () => {
-    try {
-      const vo = await getVoiceSession(sessionId.value)
-      sessionInfo.value = vo
-      if (vo.sessionStatus === 'FINISHED') {
-        isGenerating.value = false
-        playOutroAndLeave(vo)
-        return
-      }
-      const status = vo.questionGenStatus
-      if (status === 'COMPLETED') {
-        isGenerating.value = false
-        await fetchAndPlayCurrentTurn()
-      } else if (status === 'FAILED') {
-        isGenerating.value = false
-        ElMessage.error('出题失败，请重试')
-      } else {
-        pollUntilReady()
-      }
-    } catch (e) {
-      console.error(e)
-      pollUntilReady()
-    }
-  }, 800)
-}
-
-// 出题完成：拉取当前回合（含已由后端非流式合成好的音频 URL）并播放
-const fetchAndPlayCurrentTurn = async () => {
-  const turn = await getVoiceCurrentTurn(sessionId.value)
-  currentTurn.value = turn
-  playText(turn.questionContent || '')
-  startReply()
-}
-
-// 重播：重新调用 getCurrentTurn 拿最新音频 URL（后端已合成并回填音频 key）
-const replayCurrentTurn = async () => {
-  if (isFinished.value) {
-    playOutroAudio()
-    return
-  }
-  try {
-    const turn = await getVoiceCurrentTurn(sessionId.value)
-    currentTurn.value = turn
-    startReply()
-  } catch (e) {
-    console.error(e)
-    ElMessage.error('获取音频失败')
-  }
-}
-
-const goToRecord = () => {
-  router.push({ name: 'record' })
-}
-
-// 播放结束语，真正播完才跳转；被自动播放拦截时留在页面让用户手动重播
-const outroAudioUrl = ref('')
-const playOutroAudio = () => {
-  const url = outroAudioUrl.value
-  if (!url) {
-    goToRecord()
-    return
-  }
-  currentAudio.value?.pause()
-  const audio = new Audio(url)
-  currentAudio.value = audio
-  audio.onplay = () => { isPlayingAudio.value = true }
-  audio.onended = () => { isPlayingAudio.value = false; goToRecord() }
-  audio.onerror = () => { isPlayingAudio.value = false; goToRecord() }
-  audio.play().catch((err) => {
-    // 自动播放策略拦截：不直接跳走，提示用户手动点击重新播放
-    console.error('结束语自动播放被拦截:', err)
-    isPlayingAudio.value = false
-    ElMessage.warning('自动播放被拦截，请点击"重新播放"')
-  })
-}
-const playOutroAndLeave = (vo: VoiceSessionVO) => {
-  isFinished.value = true
-  isGenerating.value = false
-  if (delayTimer) clearTimeout(delayTimer)
-  if (typewriterTimer) clearInterval(typewriterTimer)
-  aiReplyText.value = ''
-  outroAudioUrl.value = vo.outroAudioUrl || ''
-  playOutroAudio()
-}
 
 onBeforeUnmount(() => {
-  if (delayTimer) clearTimeout(delayTimer)
-  if (typewriterTimer) clearInterval(typewriterTimer)
-  if (pollTimer) clearTimeout(pollTimer)
-  scriptProcessor?.disconnect()
-  sourceNode?.disconnect()
-  mediaStream?.getTracks().forEach(t => t.stop())
-  audioContext?.close()
-  currentAudio.value?.pause()
+  if (timerHandle) clearInterval(timerHandle)
+  recorder?.stop()
+  player?.stop()
+  clearWatchdogs()
+  manualClose = true
+  client?.close()
+  client = null
 })
-
 </script>
 
 <template>
-  <div class="voice-interview-container">
-    <!-- 顶部标题 -->
-    <div class="voice-header">
-      <el-icon class="header-icon"><Microphone /></el-icon>
-      <span class="header-text">AI 语音面试</span>
-    </div>
+  <div class="voice-page">
+    <h2 class="page-title">AI 模拟面试</h2>
 
-    <!-- 进度条 (参照 interviewExam) -->
-    <div class="exam-progress">
-      <div>题目 {{ currentTurn?.turnIndex || 0 }} / {{ sessionInfo?.totalTurns || 0 }}</div>
-      <el-progress
-          :percentage="progressPercent"
-          :show-text="false"
-          color="#626aef"
-          :stroke-width="8"
-      />
-    </div>
-
-    <!-- 中间对话/机器人展示区 -->
-    <div class="voice-card">
-      <div class="bot-center-box">
-        <div class="bot-wrapper">
-          <!-- 脉冲波纹特效 (播放音频时触发) -->
-          <div class="pulse-ring" :class="{ 'is-active': isPlayingAudio }"></div>
-          <div class="pulse-ring ring-2" :class="{ 'is-active': isPlayingAudio }"></div>
-
-          <!-- 机器人本体 -->
-          <div class="bot-avatar">
-            <svg class="bot-icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em">
-              <path d="M 512 200 L 512 270" fill="none" stroke="currentColor" stroke-width="65" stroke-linecap="round"></path>
-              <circle cx="512" cy="180" r="45" fill="currentColor"></circle>
-              <path d="M 180 520 L 230 520" fill="none" stroke="currentColor" stroke-width="70" stroke-linecap="round"></path>
-              <path d="M 794 520 L 844 520" fill="none" stroke="currentColor" stroke-width="70" stroke-linecap="round"></path>
-              <rect x="230" y="340" width="564" height="360" rx="120" fill="none" stroke="currentColor" stroke-width="70"></rect>
-              <circle cx="420" cy="520" r="38" fill="currentColor"></circle>
-              <circle cx="604" cy="520" r="38" fill="currentColor"></circle>
-            </svg>
-          </div>
-
-          <!-- 重新播放按钮 -->
-          <el-button
-              class="replay-btn"
-              size="small"
-              round
-              :icon="RefreshRight"
-              @click="replayCurrentTurn"
-          >
-            重新播放
-          </el-button>
+    <div class="stage">
+      <div class="avatar-wrap">
+        <div
+            v-for="n in 3"
+            :key="n"
+            class="pulse"
+            :class="{ 'pulse-active': isSpeaking }"
+            :style="{ animationDelay: (n - 1) * 0.4 + 's' }"
+        />
+        <div class="avatar" :class="{ 'avatar-speaking': isSpeaking }">
+          <img class="robot-img" :src="robotFace" alt="AI 面试官" />
         </div>
+      </div>
 
-        <!-- 动态状态提示文字 -->
-        <div class="status-text">
-          {{ isPlayingAudio ? 'AI 正在播报...' : (isGenerating ? 'AI 正在出题...' : (isListening ? '正在聆听...' : '等待输入')) }}
-        </div>
+      <div class="timer">{{ timerText }}</div>
+      <div class="status" :class="{ 'status-error': disconnected }">{{ statusText }}</div>
 
-        <!-- AI 回复的文字版展示区 -->
-        <div class="voice-interviewer-message" v-if="aiReplyText">
-          <div class="message-bubble">
-            {{ aiReplyText }}
-          </div>
-        </div>
+      <div class="config-summary">
+        <div class="summary-row">简历：{{ resumeSummary }}</div>
+        <div class="summary-row">岗位 JD：{{ jdSummary }}</div>
+      </div>
+
+      <div v-if="displayTranscript" class="transcript">
+        <div class="transcript-text">{{ displayTranscript }}</div>
       </div>
     </div>
 
-    <!-- 底部输入控制区：全部答完后隐藏 -->
-    <div class="voice-user-input" v-if="!isFinished">
-      <!-- 左侧：麦克风切换按钮 -->
-      <div class="mic-toggle" @click="toggleListening" :class="{ 'is-recording': isListening, 'is-disabled': isPlayingAudio || isGenerating  }">
-        <el-icon v-if="isListening" class="mic-icon active"><Microphone /></el-icon>
-        <el-icon v-else class="mic-icon muted"><Mute /></el-icon>
-      </div>
-
-      <!-- 中间：展示识别结果 -->
-      <div class="input-display">
-        <!-- 正在说话时的中间结果 (灰色) -->
-        <span v-if="interimText" class="interim-text">{{ interimText }}</span>
-        <!-- 最终识别的文本 (深色) -->
-        <span v-else-if="inputText" class="final-text">{{ inputText }}</span>
-        <!-- 占位符 -->
-        <span v-else class="placeholder-text">
-          {{ isListening ? '请开始说话...' : '点击左侧麦克风开始说话' }}
-        </span>
-      </div>
-
-      <!-- 右侧：提交按钮 -->
-      <el-button
-          type="primary"
-          class="submit-btn"
-          :icon="Promotion"
-          :loading="submitting"
-          :disabled="submitting"
-          @click="handleSend"
+    <div class="controls">
+      <button class="circle-btn mic-btn" :class="{ 'mic-on': micOn }" @click="toggleMic" title="回答（点击说话）">
+        <el-icon :size="26"><Microphone v-if="micOn" /><Mute v-else /></el-icon>
+      </button>
+      <button class="circle-btn hangup-btn" @click="finishInterview" title="结束面试">
+        <el-icon :size="26"><Close /></el-icon>
+      </button>
+      <button
+          class="circle-btn start-btn"
+          :class="{ 'start-btn-disabled': interviewStarted }"
+          :disabled="interviewStarted"
+          @click="startInterview"
+          title="开始面试"
       >
-        发送
-      </el-button>
+        <el-icon :size="28"><Phone /></el-icon>
+      </button>
     </div>
   </div>
 </template>
 
-
 <style scoped>
-/* 页面整体容器 */
-.voice-interview-container {
+.voice-page {
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  background-color: #F5F7FA;
-  gap: 24px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: linear-gradient(180deg, #e9e6fb 0%, #f1eefd 45%, #f8f6ff 100%);
+  border-radius: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  color: #1b1b4d;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
-/* 顶部 Header */
-.voice-header {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-}
-.header-icon {
-  padding: 12px;
-  background: linear-gradient(135deg, #626aef, #8b93ff);
-  font-size: 28px;
-  color: #ffffff;
-  border-radius: 16px;
-  box-shadow: 0 4px 12px rgba(98, 106, 239, 0.3);
-}
-.header-text {
-  font-size: 32px;
-  color: #1f2d3d;
-  font-weight: 600;
+.page-title {
   margin: 0;
-  letter-spacing: 1px;
+  padding: 22px 0 6px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  color: #1a1a56;
+  flex-shrink: 0;
 }
 
-/* 中间核心卡片 */
-.voice-card {
-  background-color: #ffffff;
-  border-radius: 24px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  width: 100%;
-  max-width: 800px;
-  height: 520px;
-  box-sizing: border-box;
-  padding: 40px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
-  position: relative;
-}
-
-/* 进度条 */
-.exam-progress {
-  background-color: #ffffff;
-  width: 100%;
-  max-width: 800px;
-  padding:10px;
-  border-radius: 12px;
-  box-sizing: border-box;
-}
-.exam-progress > div:first-child {
-  font-size: 14px;
-  color: #8c9bb4;
-  margin-bottom: 8px;
-  font-weight: 500;
-}
-
-/* 重新播放按钮 */
-.replay-btn {
-  position: absolute;
-  bottom: -18px;
-  z-index: 20;
-  background-color: #ffffff;
-  color: #626aef;
-  border: 1px solid #c1c8ff;
-  box-shadow: 0 2px 8px rgba(98, 106, 239, 0.15);
-}
-.replay-btn:hover {
-  background-color: #f0f2ff;
-  color: #626aef;
-  border-color: #626aef;
-}
-
-/* 机器人居中容器 */
-.bot-center-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+.stage {
   flex: 1;
-  padding-top: 20px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
 }
 
-/* 机器人容器与脉冲动画 */
-.bot-wrapper {
+.avatar-wrap {
   position: relative;
+  width: 240px;
+  height: 240px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 160px;
-  height: 160px;
-  margin-bottom: 20px;
+  flex-shrink: 0;
 }
 
-/* 机器人本体 */
-.bot-avatar {
-  width: 130px;
-  height: 130px;
-  background-color: #EBF0FF;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 80px;
-  color: #626aef;
-  position: relative;
-  z-index: 10;
-  transition: all 0.3s ease;
-}
-
-/* 脉冲波纹特效 */
-.pulse-ring {
+.pulse {
   position: absolute;
-  width: 130px;
-  height: 130px;
+  width: 210px;
+  height: 210px;
   border-radius: 50%;
-  background-color: rgba(98, 106, 239, 0.25);
+  background: rgba(126, 145, 247, 0.18);
   opacity: 0;
-  z-index: 1;
-}
-.pulse-ring.is-active {
-  animation: pulse-animation 1.8s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
-}
-.pulse-ring.ring-2.is-active {
-  animation-delay: 0.9s;
-}
-@keyframes pulse-animation {
-  0% { transform: scale(1); opacity: 0.8; }
-  100% { transform: scale(2.2); opacity: 0; }
 }
 
-/* 状态文字 */
-.status-text {
-  font-size: 16px;
-  color: #8c9bb4;
-  margin-top: 10px;
-  margin-bottom: 20px;
-  font-weight: 500;
-  letter-spacing: 0.5px;
-  height: 24px;
+.pulse-active {
+  animation: pulse-anim 1.4s ease-out infinite;
 }
 
-/* AI 文字版气泡样式 */
-.voice-interviewer-message {
-  width: 100%;
-  max-width: 600px;
-  display: flex;
-  justify-content: center;
-  max-height: 150px;
-  overflow-y: auto;
-}
-.voice-interviewer-message::-webkit-scrollbar {
-  display: none;
-}
-.message-bubble {
-  background-color: #F7F9FC;
-  color: #4A5568;
-  font-size: 16px;
-  line-height: 1.6;
-  padding: 12px 24px;
-  border-radius: 16px;
-  border: 1px solid #EBF0FF;
-  text-align: left;
-  animation: fadeIn 0.3s ease-in-out;
-  width: fit-content;
-  max-width: 100%;
-  word-break: break-all;
-}
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes pulse-anim {
+  0% { transform: scale(0.7); opacity: 0.5; }
+  100% { transform: scale(1.2); opacity: 0; }
 }
 
-/* 底部输入控制区 */
-.voice-user-input {
-  background-color: #ffffff;
-  width: 100%;
-  max-width: 800px;
-  border-radius: 20px;
-  padding: 16px 24px;
+.avatar {
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 16px 48px rgba(80, 70, 150, 0.16);
   display: flex;
   align-items: center;
-  gap: 16px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
-  border: 1px solid #edf2f7;
-  box-sizing: border-box;
+  justify-content: center;
+  transition: transform 0.3s ease;
 }
 
-/* 麦克风按钮 */
-.mic-toggle {
-  width: 44px;
-  height: 44px;
+.avatar-speaking {
+  transform: scale(1.05);
+}
+
+.robot-img {
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+}
+
+.timer {
+  margin-top: 14px;
+  font-size: 16px;
+  color: #6d6d99;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  margin-top: 10px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #1a1a56;
+  text-align: center;
+}
+
+.status-error {
+  color: #d0705a;
+}
+
+.config-summary {
+  margin-top: 26px;
+  width: min(460px, 100%);
+  padding: 14px 20px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 14px;
+}
+
+.summary-row {
+  font-size: 13px;
+  color: #6d6d99;
+  line-height: 1.9;
+}
+
+.transcript {
+  margin-top: 14px;
+  width: min(560px, 100%);
+  max-height: 130px;
+  overflow-y: auto;
+  padding: 14px 20px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 14px;
+}
+
+.transcript-text {
+  font-size: 14px;
+  color: #444;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 44px;
+  padding: 22px 0 34px;
+  flex-shrink: 0;
+}
+
+.circle-btn {
+  width: 68px;
+  height: 68px;
+  border: none;
   border-radius: 50%;
-  background-color: #F2F5FA;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s;
-  flex-shrink: 0;
+  transition: opacity 0.2s ease, transform 0.15s ease;
 }
-.mic-toggle:hover {
-  background-color: #E5EAF4;
+
+.circle-btn:hover {
+  transform: translateY(-2px);
 }
-.mic-toggle.is-recording {
-  background-color: #fee2e2; /* 录音时背景变浅红 */
+
+.mic-btn {
+  background: #fff;
+  color: #6d6d99;
+  box-shadow: 0 8px 24px rgba(80, 70, 150, 0.12);
 }
-.mic-toggle.is-disabled {
-  pointer-events: none; /* AI 播报时不可点击录音 */
-  opacity: 0.5;
+
+.mic-on {
+  background: #ded9fb;
+  color: #4a5bd6;
+}
+
+.hangup-btn {
+  background: #e05a5a;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(224, 90, 90, 0.28);
+}
+
+.start-btn {
+  background: linear-gradient(90deg, #51cba7 0%, #2b9eaa 100%);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(45, 160, 158, 0.28);
+}
+
+.start-btn-disabled,
+.start-btn:disabled {
+  background: #c9c9d2;
+  color: #e9e9ef;
+  box-shadow: none;
   cursor: not-allowed;
-}
-.mic-icon {
-  font-size: 22px;
-}
-.mic-icon.active {
-  color: #ef4444; /* 录音时麦克风变红 */
-}
-.mic-icon.muted {
-  color: #a0aab8;
+  opacity: 0.75;
 }
 
-/* 识别结果显示区 */
-.input-display {
-  flex: 1;
-  font-size: 15px;
-  line-height: 1.5;
-  min-height: 22px;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.interim-text {
-  color: #a0aab8; /* 中间识别结果用浅色 */
-}
-.final-text {
-  color: #1f2d3d; /* 最终结果用深色 */
-  font-weight: 500;
-}
-.placeholder-text {
-  color: #c0c4cc;
-  user-select: none;
-}
-
-/* 发送按钮 */
-.submit-btn {
-  border-radius: 12px;
-  padding: 10px 24px;
-  font-weight: 500;
-  font-size: 15px;
-  background-color: #626aef;
-  border-color: #626aef;
-  transition: all 0.2s;
-  flex-shrink: 0;
-}
-.submit-btn:hover {
-  background-color: #7b82f3;
-  border-color: #7b82f3;
-  transform: translateY(-1px);
+.start-btn-disabled:hover,
+.start-btn:disabled:hover {
+  transform: none;
 }
 </style>

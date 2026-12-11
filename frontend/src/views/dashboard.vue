@@ -4,21 +4,30 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   UploadFilled, Key, DataAnalysis, ArrowRight, Reading,
-  DocumentAdd, Check, ChatDotRound, Cpu, SwitchButton
+  DocumentAdd, ChatDotRound, Cpu, SwitchButton, Microphone, Edit, Lock
 } from '@element-plus/icons-vue'
 import { uploadResume } from '@/api/business'
+import ModelConfigDialog from '@/components/ModelConfigDialog.vue'
 import {
-  getApiKey, setApiKey,
-  getModelName, setModelName, DEFAULT_MODEL
+  hasChatApiKey, getModelName, getProvider, getProviderPreset
 } from '@/utils/chatConfig'
+import { DEFAULT_OMNI_MODEL, DEFAULT_VOICE } from '@/utils/omniRealtime'
 
 const router = useRouter()
 
 const uploading = ref(false)
-const apiKey = ref(getApiKey())
-const apiKeySaved = ref(!!getApiKey())
-const modelName = ref(getModelName())
-const modelSaved = ref(true)
+
+// 配置弹窗开关与展示信息
+const configVisible = ref(false)
+const textModel = ref(getModelName())
+const textProviderLabel = ref(getProviderPreset(getProvider()).label)
+const configured = ref(hasChatApiKey())
+
+function refreshConfig() {
+  textModel.value = getModelName()
+  textProviderLabel.value = getProviderPreset(getProvider()).label
+  configured.value = hasChatApiKey()
+}
 
 // 语音面试后端已下线，记录数暂用本地占位，后续接入真实数据
 const voiceInterviewCount = ref(0)
@@ -34,25 +43,6 @@ async function handleResumeUpload(file: File) {
   } finally {
     uploading.value = false
   }
-}
-
-function saveApiKey() {
-  setApiKey(apiKey.value.trim())
-  saveModel()
-  apiKeySaved.value = !!getApiKey()
-}
-
-function clearApiKey() {
-  apiKey.value = ''
-  setApiKey('')
-  apiKeySaved.value = false
-}
-
-function saveModel() {
-  const value = modelName.value.trim() || DEFAULT_MODEL
-  modelName.value = value
-  setModelName(value)
-  modelSaved.value = true
 }
 
 function go(path: string) {
@@ -112,35 +102,39 @@ async function handleLogout() {
         <p class="card-desc" style="margin-top: 12px;">简历已在上传时完成解析，用于知识库对话参考。</p>
       </section>
 
-      <!-- API Key + 模型名称 -->
+      <!-- 模型配置（展示当前值 + 修改按钮） -->
       <section class="card">
         <div class="card-head">
-          <span class="card-icon icon-purple"><el-icon><Key /></el-icon></span>
+          <span class="card-icon icon-purple"><el-icon><Cpu /></el-icon></span>
           <h3>模型配置</h3>
+          <el-button class="edit-btn" text type="primary" @click="configVisible = true">
+            <el-icon><Edit /></el-icon> 修改
+          </el-button>
         </div>
-        <p class="card-desc">填写你的 API Key 与模型名称，用于知识库对话直连大模型。</p>
-        <el-input
-            v-model="apiKey"
-            style="color: #626aef;border-radius: 12px;"
-            type="password"
-            show-password
-            placeholder="请输入 API Key"
-            clearable
-        />
-        <div class="field-label"><el-icon><Cpu /></el-icon> 模型名称</div>
-        <el-input
-            v-model="modelName"
-            style="color: #626aef;border-radius: 12px;"
-            placeholder="例如 deepseek-v4.1-flash"
-            clearable
-        />
-        <div class="key-status" :class="{ saved: apiKeySaved && modelSaved }">
-          <el-icon><Check v-if="apiKeySaved && modelSaved" /><Key v-else /></el-icon>
-          {{ apiKeySaved && modelSaved ? '已保存到本地浏览器' : '尚未保存' }}
+        <div class="config-list">
+          <div class="config-item">
+            <span class="config-label"><el-icon><Cpu /></el-icon> 文本模型</span>
+            <span class="config-value">
+              {{ textModel }}
+              <em class="provider-tag">{{ textProviderLabel }}</em>
+            </span>
+          </div>
+          <div class="config-item">
+            <span class="config-label"><el-icon><Microphone /></el-icon> 面试模型</span>
+            <span class="config-value config-locked">
+              {{ DEFAULT_OMNI_MODEL }} <el-icon><Lock /></el-icon>
+            </span>
+          </div>
+          <div class="config-item">
+            <span class="config-label"><el-icon><Key /></el-icon> 音色</span>
+            <span class="config-value config-locked">
+              {{ DEFAULT_VOICE }} <el-icon><Lock /></el-icon>
+            </span>
+          </div>
         </div>
-        <div class="key-actions">
-          <el-button class="save-btn" @click="saveApiKey">保存</el-button>
-          <el-button class="card-btn" text v-if="apiKeySaved" @click="clearApiKey">清除</el-button>
+        <div class="key-status" :class="{ saved: configured }">
+          <el-icon><Key /></el-icon>
+          {{ configured ? '文本对话 Key 已配置' : '尚未配置文本对话 Key' }}
         </div>
       </section>
 
@@ -169,6 +163,14 @@ async function handleLogout() {
 
     <!-- 快捷入口 -->
     <div class="quick-grid">
+      <button class="quick-card" @click="go('/backend/voice/interview/exam')">
+        <span class="quick-icon voice"><el-icon><Microphone /></el-icon></span>
+        <span class="quick-text">
+          <strong>语音面试</strong>
+          <small>开始一场实时语音模拟面试</small>
+        </span>
+        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+      </button>
       <button class="quick-card" @click="go('/backend/knowledgeBase/upload')">
         <span class="quick-icon"><el-icon><Reading /></el-icon></span>
         <span class="quick-text">
@@ -186,6 +188,9 @@ async function handleLogout() {
         <el-icon class="quick-arrow"><ArrowRight /></el-icon>
       </button>
     </div>
+
+    <!-- 统一模型配置弹窗 -->
+    <ModelConfigDialog v-model="configVisible" @saved="refreshConfig" />
   </div>
 </template>
 
@@ -346,52 +351,78 @@ async function handleLogout() {
   gap: 4px;
 }
 
-.field-label {
+.edit-btn {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.config-list {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.config-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  background-color: #f7f9fc;
+  border-radius: 10px;
+}
+
+.config-label {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-top: 12px;
-  margin-bottom: 6px;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.config-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
+  font-weight: 600;
+  color: #1f2937;
+  word-break: break-all;
+}
+
+.config-locked {
   color: #6b7280;
+  font-weight: 500;
+}
+
+.config-locked .el-icon {
+  color: #c0c4cc;
+  font-size: 12px;
+}
+
+.provider-tag {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  color: #626aef;
+  background: #eef0ff;
+  border-radius: 4px;
+  padding: 1px 6px;
 }
 
 .key-status {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 8px;
+  margin-top: 12px;
   font-size: 12px;
   color: #9ca3af;
 }
 
 .key-status.saved {
   color: #22a06b;
-}
-
-.key-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.key-actions .card-btn {
-  margin-top: 12px;
-}
-
-.save-btn {
-  margin-top: 12px;
-  width: 100%;
-  height: 34px;
-  border: none;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #6ba8ff, #626aef);
-  color: #fff;
-  font-weight: 500;
-  transition: opacity 0.2s ease;
-}
-
-.save-btn:hover {
-  opacity: 0.88;
 }
 
 .stat-list {
@@ -462,6 +493,11 @@ async function handleLogout() {
   color: #626aef;
   font-size: 22px;
   flex-shrink: 0;
+}
+
+.quick-icon.voice {
+  background-color: #e8f7f0;
+  color: #19a66a;
 }
 
 .quick-text {

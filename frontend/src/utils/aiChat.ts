@@ -3,18 +3,16 @@
  *
  * 职责：
  * 1. 调后端 /api/rag/context 拿 OpenAI 兼容的 messages（RAG 检索 + 历史记忆由后端组装）
- * 2. 用本地环境变量里的 Key 直连阿里云兼容模式 /chat/completions 做流式对话
+ * 2. 用工作台配置的厂商 / Base URL / Key / 模型，直连 OpenAI 兼容 /chat/completions 做流式对话
  *
- * Key 与模型名在工作台填写，存 localStorage，由 chatConfig 统一读写。
- * 后端接口走统一 axios 封装；只有直连阿里云读 SSE 时才用原生 fetch。
+ * 厂商、Base URL、Key、模型名在工作台填写，存 localStorage，由 chatConfig 统一读写。
+ * 后端接口走统一 axios 封装；只有直连大模型读 SSE 时才用原生 fetch。
  */
 
 import service from '@/utils/request'
-import { getApiKey, getModelName } from '@/utils/chatConfig'
+import { getApiKey, getModelName, getChatEndpoint } from '@/utils/chatConfig'
 
-/** 与后端 spring.ai.openai.base-url 一致，补上 /v1/chat/completions */
-const CHAT_URL = 'https://ws-snlscsj5heo4kuyy.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions'
-/** 与后端 temperature 一致 */
+/** temperature 固定值（用户不可配置） */
 const TEMPERATURE = 0.8
 
 /**
@@ -108,7 +106,8 @@ export async function streamAliyunChat(
     throw new Error('未配置 API Key，请在工作台填写')
   }
   const model = getModelName()
-  const resp = await fetch(CHAT_URL, {
+  const endpoint = getChatEndpoint()
+  const resp = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

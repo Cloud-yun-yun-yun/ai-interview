@@ -58,7 +58,7 @@ const router = createRouter({
           meta: { title: '上传知识库', icon: 'Upload' }
         },
         {
-          path: 'voice/interview/exam/:sessionId',
+          path: 'voice/interview/exam',
           name: 'voiceInterview',
           component: () => import('@/views/voiceInterviewExam.vue'),
           meta: { title: '语音面试', icon: 'Microphone' }
