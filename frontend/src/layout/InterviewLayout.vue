@@ -1,27 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
-import {Expand, Fold, House, Close, SwitchButton} from '@element-plus/icons-vue'
+import { Expand, Fold, House } from '@element-plus/icons-vue'
 
 import AppMain from "../components/AppMain.vue";
 import Sidebar from "../components/Sidebar.vue";
 
 const router = useRouter()
 const collapsed = ref(true)
-
-const handleLogout = async () => {
-  try {
-    await ElMessageBox.confirm('确定要退出登录吗？', '退出确认', {
-      confirmButtonText: '退出',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
-    localStorage.removeItem('token')
-    router.push('/login')
-  } catch {
-  }
-}
 </script>
 <template>
   <!-- 新增一个全屏的外层背景 -->
@@ -58,11 +44,6 @@ const handleLogout = async () => {
         </button>
       </el-tooltip>
 
-      <el-tooltip content="退出登录" placement="bottom">
-        <button class="logout-fab" @click="handleLogout">
-          <el-icon><SwitchButton /></el-icon>
-        </button>
-      </el-tooltip>
     </div>
   </div>
 </template>
@@ -172,31 +153,6 @@ const handleLogout = async () => {
 .home-fab.collapsed {
   left: 0;
   transform: translateX(0);
-}
-
-/* 右上角退出按钮：与折叠按钮等高，红色叉、无背景 */
-.logout-fab {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: #f56c6c;
-  font-size: 18px;
-  font-weight: bold;
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-.logout-fab:hover {
-  color: #d95757;
 }
 
 /* 5. 右侧大容器 */

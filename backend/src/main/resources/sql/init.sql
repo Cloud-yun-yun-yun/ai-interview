@@ -31,7 +31,7 @@ CREATE TABLE "knowledge_bases" (
   "original_filename" varchar(255) COLLATE "pg_catalog"."default" NOT NULL,
   "file_size" int8,
   "content_type" varchar(255) COLLATE "pg_catalog"."default",
-  "storage_key" varchar(500) COLLATE "pg_catalog"."default",
+  "content" text COLLATE "pg_catalog"."default",
   "uploaded_at" timestamp(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "vector_status" varchar(20) COLLATE "pg_catalog"."default" DEFAULT 'PENDING'::character varying,
   "chunk_count" int4 DEFAULT 0,
@@ -44,7 +44,7 @@ COMMENT ON COLUMN "knowledge_bases"."name" IS '知识库名称（用户自定义
 COMMENT ON COLUMN "knowledge_bases"."original_filename" IS '原始文件名';
 COMMENT ON COLUMN "knowledge_bases"."file_size" IS '文件大小（字节）';
 COMMENT ON COLUMN "knowledge_bases"."content_type" IS '文件类型';
-COMMENT ON COLUMN "knowledge_bases"."storage_key" IS 'RustFS 存储的文件 Key';
+COMMENT ON COLUMN "knowledge_bases"."content" IS '上传时解析出的纯文本，供向量化与任务重试使用';
 COMMENT ON COLUMN "knowledge_bases"."uploaded_at" IS '上传时间';
 COMMENT ON COLUMN "knowledge_bases"."vector_status" IS '向量化状态：PENDING/PROCESSING/COMPLETED/FAILED';
 COMMENT ON COLUMN "knowledge_bases"."chunk_count" IS '向量分块数量';

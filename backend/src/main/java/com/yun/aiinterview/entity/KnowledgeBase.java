@@ -44,9 +44,9 @@ public class KnowledgeBase {
     @TableField("content_type")
     private String contentType;
 
-    /** MinIo 存储的文件 Key */
-    @TableField("storage_key")
-    private String storageKey;
+    /** 上传时解析出的纯文本，供向量化与任务重试使用 */
+    @TableField("content")
+    private String content;
 
     /** 上传时间 */
     @TableField(value = "uploaded_at", fill = FieldFill.INSERT)

@@ -11,7 +11,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
@@ -66,16 +65,6 @@ public class FileService {
         } catch (IOException e) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "文件解析失败");
         }
-    }
-
-    /**
-     * 解析字节流（例如从 MinIO 下载的文件内容）
-     *
-     * @param bytes    文件字节内容
-     * @param filename 原始文件名（用于 Tika 识别文件类型，如 xxx.pdf）
-     */
-    public String parseText(byte[] bytes, String filename) {
-        return parse(new ByteArrayInputStream(bytes), filename);
     }
 
     private String parse(InputStream inputStream, String filename) {

@@ -47,19 +47,6 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Redis Starter -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-redis</artifactId>
-        </dependency>
-
-        <!-- Redisson 分布式锁 Starter（兼容 Spring Boot 3.x） -->
-        <dependency>
-            <groupId>org.redisson</groupId>
-            <artifactId>redisson-spring-boot-starter</artifactId>
-            <version>3.48.0</version>
-        </dependency>
-
         <!-- PostgreSQL JDBC Driver (数据库连接) -->
         <dependency>
             <groupId>org.postgresql</groupId>
@@ -122,19 +109,6 @@
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-parsers-standard-package</artifactId>
             <version>3.2.2</version> <!-- 使用修复了漏洞的版本 -->
-        </dependency>
-
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>s3</artifactId>
-            <version>2.29.51</version>
-        </dependency>
-
-        <!-- 阿里云 DashScope Java SDK（流式 TTS HttpSpeechSynthesizer） -->
-        <dependency>
-            <groupId>com.alibaba</groupId>
-            <artifactId>dashscope-sdk-java</artifactId>
-            <version>2.23.3</version>
         </dependency>
 
     </dependencies>

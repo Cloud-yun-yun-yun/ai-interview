@@ -4,12 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   User, Promotion, Clock, Plus, ChatDotRound, Reading, Document, Search
 } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import {
   getRagSessions, createRagSession, getRagSessionMessages, saveRagMessage,
   getKnowledgeBaseList,
   type RagChatSessionVO, type KnowledgeBaseVO
 } from '@/api/business'
 import { askAi } from '@/utils/aiChat'
+import { getApiKey } from '@/utils/chatConfig'
 
 const route = useRoute()
 const router = useRouter()
@@ -155,6 +157,10 @@ onMounted(async () => {
 async function handleSubmit() {
   const text = answerText.value.trim()
   if (!text || sending.value) return
+  if (!getApiKey()) {
+    ElMessage.warning('尚未配置 API Key，请先在控制台填写并保存后再开始对话')
+    return
+  }
   answerText.value = ''
   sending.value = true
 

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   UploadFilled, Key, DataAnalysis, ArrowRight, Reading,
-  DocumentAdd, Check, ChatDotRound, Cpu
+  DocumentAdd, Check, ChatDotRound, Cpu, SwitchButton
 } from '@element-plus/icons-vue'
 import { uploadResume } from '@/api/business'
 import {
@@ -58,6 +58,19 @@ function saveModel() {
 function go(path: string) {
   router.push(path)
 }
+
+async function handleLogout() {
+  try {
+    await ElMessageBox.confirm('确定要退出登录吗？', '退出确认', {
+      confirmButtonText: '退出',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    localStorage.removeItem('token')
+    router.push('/login')
+  } catch {
+  }
+}
 </script>
 
 <template>
@@ -68,7 +81,11 @@ function go(path: string) {
         <h1>欢迎使用云端面试</h1>
         <p>上传简历、配置密钥，开启一场沉浸式的 AI 模拟面试。</p>
       </div>
-      <div class="welcome-deco">☁</div>
+      <button class="welcome-logout" @click="handleLogout" title="退出登录">
+        <el-icon><SwitchButton /></el-icon>
+        <span>退出登录</span>
+      </button>
+
     </section>
 
     <!-- 三个功能卡片 -->
@@ -215,14 +232,26 @@ function go(path: string) {
   opacity: 0.9;
 }
 
-.welcome-deco {
+.welcome-logout {
   position: absolute;
-  right: 28px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 88px;
-  opacity: 0.18;
-  line-height: 1;
+  top: 22px;
+  right: 26px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.welcome-logout:hover {
+  background-color: rgba(255, 255, 255, 0.3);
 }
 
 .card-grid {
