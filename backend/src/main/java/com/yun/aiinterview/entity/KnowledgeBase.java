@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import com.yun.aiinterview.pojo.vo.QuestionGenStatus;
 import com.yun.aiinterview.pojo.vo.AsyncTaskStatus;
 
 import java.time.LocalDateTime;
@@ -61,17 +60,6 @@ public class KnowledgeBase {
     @TableField("chunk_count")
     private Integer chunkCount = 0;
 
-    /** 问题生成状态 */
-    @TableField("question_gen_status")
-    private QuestionGenStatus questionGenStatus = QuestionGenStatus.NONE;
-
-    /** 问题生成任务 ID（用于幂等判断，防止旧任务覆盖新任务） */
-    @TableField("question_gen_task_id")
-    private String questionGenTaskId;
-
-    /** 问题生成任务更新时间 */
-    @TableField("question_gen_updated_at")
-    private LocalDateTime questionGenUpdatedAt;
     /** 向量化状态更新时间 */
     @TableField("vector_status_updated_at")
     private LocalDateTime vectorStatusUpdatedAt;

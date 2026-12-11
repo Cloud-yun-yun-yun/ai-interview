@@ -1,44 +1,28 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  UploadFilled, Key, DataAnalysis, ArrowRight, Reading, Monitor,
-  DocumentAdd, Check
+  UploadFilled, Key, DataAnalysis, ArrowRight, Reading,
+  DocumentAdd, Check, ChatDotRound, Cpu
 } from '@element-plus/icons-vue'
+import { uploadResume } from '@/api/business'
 import {
-  uploadResume,
-  getVoiceSessionList,
-  getSessionList,
-  type VoiceSessionVO,
-  type InterviewSessionVO
-} from '@/api/business'
+  getApiKey, setApiKey,
+  getModelName, setModelName, DEFAULT_MODEL
+} from '@/utils/chatConfig'
 
 const router = useRouter()
 
 const uploading = ref(false)
-const apiKey = ref('')
-const apiKeySaved = ref(false)
+const apiKey = ref(getApiKey())
+const apiKeySaved = ref(!!getApiKey())
+const modelName = ref(getModelName())
+const modelSaved = ref(true)
 
+// 语音面试后端已下线，记录数暂用本地占位，后续接入真实数据
 const voiceInterviewCount = ref(0)
 const inProgressCount = ref(0)
-
-onMounted(async () => {
-  const [voiceRes, textRes] = await Promise.allSettled([
-    getVoiceSessionList(),
-    getSessionList()
-  ])
-
-  const voiceSessions: VoiceSessionVO[] =
-    voiceRes.status === 'fulfilled' && Array.isArray(voiceRes.value) ? voiceRes.value : []
-  const textSessions: InterviewSessionVO[] =
-    textRes.status === 'fulfilled' && Array.isArray(textRes.value) ? textRes.value : []
-
-  voiceInterviewCount.value = voiceSessions.length
-  inProgressCount.value =
-    voiceSessions.filter(s => s.sessionStatus !== 'FINISHED').length +
-    textSessions.filter(s => s.sessionStatus === 'CREATED').length
-})
 
 async function handleResumeUpload(file: File) {
   uploading.value = true
@@ -52,10 +36,24 @@ async function handleResumeUpload(file: File) {
   }
 }
 
-// API Key 保存功能暂未开放，预留空事件
-function saveApiKey() {}
+function saveApiKey() {
+  setApiKey(apiKey.value.trim())
+  saveModel()
+  apiKeySaved.value = !!getApiKey()
+}
 
-function clearApiKey() {}
+function clearApiKey() {
+  apiKey.value = ''
+  setApiKey('')
+  apiKeySaved.value = false
+}
+
+function saveModel() {
+  const value = modelName.value.trim() || DEFAULT_MODEL
+  modelName.value = value
+  setModelName(value)
+  modelSaved.value = true
+}
 
 function go(path: string) {
   router.push(path)
@@ -94,29 +92,34 @@ function go(path: string) {
           <div class="upload-text">{{ uploading ? '上传中…' : '拖拽简历到此处，或点击上传' }}</div>
           <div class="upload-tip">支持 PDF / Word / Markdown / TXT</div>
         </el-upload>
-        <el-button class="card-btn" text type="primary" @click="go('/backend/resume')">
-          管理简历 <el-icon><ArrowRight /></el-icon>
-        </el-button>
+        <p class="card-desc" style="margin-top: 12px;">简历已在上传时完成解析，用于知识库对话参考。</p>
       </section>
 
-      <!-- API Key -->
+      <!-- API Key + 模型名称 -->
       <section class="card">
         <div class="card-head">
           <span class="card-icon icon-purple"><el-icon><Key /></el-icon></span>
-          <h3>填写 API Key</h3>
+          <h3>模型配置</h3>
         </div>
-        <p class="card-desc">填写你的灵积 API Key，用于语音识别与语音合成。</p>
+        <p class="card-desc">填写你的 API Key 与模型名称，用于知识库对话直连大模型。</p>
         <el-input
             v-model="apiKey"
             style="color: #626aef;border-radius: 12px;"
             type="password"
             show-password
-            placeholder="请输入 DashScope API Key"
+            placeholder="请输入 API Key"
             clearable
         />
-        <div class="key-status" :class="{ saved: apiKeySaved }">
-          <el-icon><Check v-if="apiKeySaved" /><Key v-else /></el-icon>
-          {{ apiKeySaved ? '已保存到本地浏览器' : '尚未保存' }}
+        <div class="field-label"><el-icon><Cpu /></el-icon> 模型名称</div>
+        <el-input
+            v-model="modelName"
+            style="color: #626aef;border-radius: 12px;"
+            placeholder="例如 deepseek-v4.1-flash"
+            clearable
+        />
+        <div class="key-status" :class="{ saved: apiKeySaved && modelSaved }">
+          <el-icon><Check v-if="apiKeySaved && modelSaved" /><Key v-else /></el-icon>
+          {{ apiKeySaved && modelSaved ? '已保存到本地浏览器' : '尚未保存' }}
         </div>
         <div class="key-actions">
           <el-button class="save-btn" @click="saveApiKey">保存</el-button>
@@ -149,19 +152,19 @@ function go(path: string) {
 
     <!-- 快捷入口 -->
     <div class="quick-grid">
-      <button class="quick-card" @click="go('/backend/interview')">
-        <span class="quick-icon"><el-icon><Monitor /></el-icon></span>
-        <span class="quick-text">
-          <strong>前往面试页</strong>
-          <small>开始一场文字或语音模拟面试</small>
-        </span>
-        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
-      </button>
       <button class="quick-card" @click="go('/backend/knowledgeBase/upload')">
         <span class="quick-icon"><el-icon><Reading /></el-icon></span>
         <span class="quick-text">
           <strong>上传知识库</strong>
-          <small>基于你的文档生成专属面试题</small>
+          <small>上传文档并向量化，供对话检索</small>
+        </span>
+        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+      </button>
+      <button class="quick-card" @click="go('/backend/kbChat')">
+        <span class="quick-icon"><el-icon><ChatDotRound /></el-icon></span>
+        <span class="quick-text">
+          <strong>知识库对话</strong>
+          <small>选择知识库，与文档内容对话</small>
         </span>
         <el-icon class="quick-arrow"><ArrowRight /></el-icon>
       </button>
@@ -312,6 +315,16 @@ function go(path: string) {
   justify-content: center;
   align-items: center;
   gap: 4px;
+}
+
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: #6b7280;
 }
 
 .key-status {

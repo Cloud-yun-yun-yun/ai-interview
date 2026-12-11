@@ -8,13 +8,10 @@ import lombok.extern.slf4j.Slf4j;
 import com.yun.aiinterview.constant.AsyncTaskConstants;
 import com.yun.aiinterview.context.BaseContext;
 import com.yun.aiinterview.entity.KnowledgeBase;
-import com.yun.aiinterview.entity.KnowledgeBaseQuestion;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.KnowledgeBaseMapper;
-import com.yun.aiinterview.mapper.KnowledgeBaseQuestionMapper;
 import com.yun.aiinterview.pojo.dto.ConsumerConfig;
 import com.yun.aiinterview.pojo.vo.AsyncTaskStatus;
-import com.yun.aiinterview.pojo.vo.KnowledgeBaseQuestionVO;
 import com.yun.aiinterview.pojo.vo.KnowledgeBaseVO;
 import org.redisson.api.StreamMessageId;
 import org.springframework.ai.document.Document;
@@ -51,7 +48,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     private static final String METADATA_KB_ID = "kb_id";
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
-    private final KnowledgeBaseQuestionMapper knowledgeBaseQuestionMapper;
     private final FileStorageService fileStorageService;
     private final FileService fileService;
     private final TextSplitter textSplitter = TokenTextSplitter.builder().build();
@@ -64,7 +60,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     private static final String threadName ="kb-vector-consumer";
 
     public KnowledgeBaseService(KnowledgeBaseMapper knowledgeBaseMapper,
-                                KnowledgeBaseQuestionMapper knowledgeBaseQuestionMapper,
                                 FileStorageService fileStorageService,
                                 FileService fileService,
                                 @Qualifier("qaVectorStore") VectorStore vectorStore,
@@ -72,7 +67,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                                 AsyncTaskStreamService asyncTaskStreamService,
                                 AsyncStateService asyncStateService) {
         this.knowledgeBaseMapper = knowledgeBaseMapper;
-        this.knowledgeBaseQuestionMapper = knowledgeBaseQuestionMapper;
         this.fileStorageService = fileStorageService;
         this.fileService = fileService;
         this.vectorStore = vectorStore;
@@ -154,7 +148,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     }
 
     /**
-     * 触发知识库发布异步任务（ 分块 -> 写入向量库 -> 更新 vector_status）
+     * 触发知识库向量化异步任务（ 分块 -> 写入向量库 -> 更新 vector_status）
      */
     public void sendGenerateTask(Long kbId, String content) {
         sendGenerateTask(kbId, content, 0);
@@ -328,28 +322,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     }
 
     /**
-     * 根据知识库 ID 查询题库列表
-     *
-     * @param kbId 知识库 ID
-     * @return 题目 VO 列表
-     */
-    public List<KnowledgeBaseQuestionVO> listQuestions(Long kbId) {
-        return knowledgeBaseQuestionMapper.selectList(
-                        new LambdaQueryWrapper<KnowledgeBaseQuestion>()
-                                .eq(KnowledgeBaseQuestion::getKbId, kbId))
-                .stream()
-                .map(q -> new KnowledgeBaseQuestionVO(
-                        q.getType(),
-                        q.getQuestion(),
-                        q.getTopicSummary(),
-                        q.getReferenceAnswer(),
-                        q.getScoringRubric()
-                ))
-                .toList();
-    }
-
-    /**
-     * 删除知识库：删除关联题目 -> 删除向量数据 -> 删除 MinIO 文件 -> 删除主记录
+     * 删除知识库：删除向量数据 -> 删除 MinIO 文件 -> 删除主记录
      *
      * @param id 知识库 ID
      */
@@ -360,12 +333,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             throw new BusinessException(HttpStatus.NOT_FOUND, "知识库不存在：" + id);
         }
 
-        // 1. 删除关联的知识库问题
-        knowledgeBaseQuestionMapper.delete(
-                new LambdaQueryWrapper<KnowledgeBaseQuestion>()
-                        .eq(KnowledgeBaseQuestion::getKbId, id));
-
-        // 2. 删除向量数据（按 metadata 中的 kb_id 过滤），表名与 AiConfig 中配置的 vector_qa 保持一致
+        // 1. 删除向量数据（按 metadata 中的 kb_id 过滤），表名与 AiConfig 中配置的 vector_qa 保持一致
         String vectorTableName = "vector_qa";
         int vectorDeleted = jdbcTemplate.update(
                 "DELETE FROM " + vectorTableName + " WHERE metadata ->> 'kb_id' = ?",
@@ -391,8 +359,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                 kb.getName(),
                 formatFileSize(kb.getFileSize()),
                 kb.getUploadedAt() == null ? null : kb.getUploadedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
-                kb.getVectorStatus(),
-                kb.getQuestionGenStatus()
+                kb.getVectorStatus()
         );
     }
 

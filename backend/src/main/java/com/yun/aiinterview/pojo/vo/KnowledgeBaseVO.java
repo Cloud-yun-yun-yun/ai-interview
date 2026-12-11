@@ -5,6 +5,5 @@ public record KnowledgeBaseVO(
         String name,
         String fileSize,
         String uploadTime,
-        AsyncTaskStatus vectorStatus,
-        QuestionGenStatus questionGenStatus) {
+        AsyncTaskStatus vectorStatus) {
 }

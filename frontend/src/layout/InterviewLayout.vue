@@ -81,8 +81,8 @@ const handleLogout = async () => {
 /* 2. 你的白色应用窗口 */
 .common-layout {
   position: relative;
-  width: 60%;
-  height: 75%;
+  width: 75%;
+  height: 85%;
   max-width: 1400px;
   max-height: 900px;
   background-color: #fff;

@@ -1,76 +1,61 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import {type AsyncTaskStatus, getSessionList, getVoiceSessionList, type InterviewSessionVO, type VoiceSessionVO, removeSession, deleteVoiceSession} from "@/api/business"
-import {ElMessage, ElMessageBox} from "element-plus"
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Monitor,
   VideoPlay,
   CircleCheck,
-  CirclePlus,
   Loading,
   CircleClose,
   Delete
-} from "@element-plus/icons-vue"
+} from '@element-plus/icons-vue'
+import type { AsyncTaskStatus } from '@/api/business'
+
+/** 语音面试记录展示结构（后端语音面试已下线，暂用本地假数据，后续接回真实接口） */
+interface VoiceRecordVO {
+  sessionId: string
+  sessionName: string
+  sessionStatus: 'CREATED' | 'FINISHED'
+  evaluationStatus?: AsyncTaskStatus
+  currentTurn: number
+  totalTurns: number
+  createTime: string
+  totalScore?: number
+}
+
 const router = useRouter()
 
-const sessions = ref<InterviewSessionVO[]>([])
+const sessions = ref<VoiceRecordVO[]>([])
 const loading = ref(true)
-const POLL_INTERVAL = 3000;
-let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
-onMounted(async () => {
-  await loadSessions()
-  checkTask()
-})
-//停止轮询
-const stopPolling = ()=>{
-  if(pollTimer) {
-    clearTimeout(pollTimer);
-    pollTimer = null;
+/** 假数据：仅用于页面占位演示 */
+const MOCK_RECORDS: VoiceRecordVO[] = [
+  {
+    sessionId: 'mock-1',
+    sessionName: 'Java 基础语音面试',
+    sessionStatus: 'FINISHED',
+    evaluationStatus: 'COMPLETED',
+    currentTurn: 5,
+    totalTurns: 5,
+    createTime: '2026-12-10 14:30',
+    totalScore: 86
+  },
+  {
+    sessionId: 'mock-2',
+    sessionName: 'SpringBoot 项目复盘',
+    sessionStatus: 'CREATED',
+    evaluationStatus: undefined,
+    currentTurn: 2,
+    totalTurns: 6,
+    createTime: '2026-12-11 09:15'
   }
-}
-const checkTask = ()=>{
-  stopPolling()
-  pollTimer = setTimeout(async ()=>{
-    try{
-      const [textRes, voiceRes] = await Promise.all([
-        getSessionList(),
-        getVoiceSessionList(),
-      ])
-      const textSessions = (textRes || []) as InterviewSessionVO[]
-      const voiceSessions = (voiceRes || []).map(v => toSessionVO(v))
-      const res = [...textSessions, ...voiceSessions]
-      sessions.value = res
-      const hasEvaluating = res.some((item) =>
-          item.sessionStatus === 'SUBMITTED' &&
-          item.sessionEvaluateStatus !== 'COMPLETED' &&
-          item.sessionEvaluateStatus !== 'FAILED'
-      );
-      if(hasEvaluating) {
-        checkTask()
-      }
-      else {
-        stopPolling()
-      }
-    }catch(error) {
-      console.error('轮询检查任务失败:', error)
-      ElMessage.error('轮询检查任务失败，请稍后重试')
-      stopPolling()
-    }
-   }, POLL_INTERVAL)
-}
+]
 
 const loadSessions = async () => {
   loading.value = true
   try {
-    const [textRes, voiceRes] = await Promise.all([
-      getSessionList(),
-      getVoiceSessionList(),
-    ])
-    const textSessions = (textRes || []) as InterviewSessionVO[]
-    const voiceSessions = (voiceRes || []).map(v => toSessionVO(v))
-    sessions.value = [...textSessions, ...voiceSessions]
+    sessions.value = MOCK_RECORDS.map(r => ({ ...r }))
   } catch (error) {
     console.error('获取面试记录失败:', error)
     ElMessage.error('获取面试记录失败，请稍后重试')
@@ -79,52 +64,23 @@ const loadSessions = async () => {
   }
 }
 
-// 将语音面试会话映射为与文字面试一致的展示结构
-const toSessionVO = (v: VoiceSessionVO): InterviewSessionVO => ({
-  sessionId: v.sessionId,
-  userId: v.userId,
-  currentIndex: v.currentTurn,
-  sessionStatus: v.sessionStatus,
-  sessionQuestionGenStatus: undefined as any,
-  sessionEvaluateStatus: v.evaluationStatus,
-  createTime: v.createTime,
-  sessionName: v.sessionName,
-  totalScore: v.totalScore == null ? undefined as any : String(v.totalScore),
-  feedback: v.feedback,
-  type: v.type || 'voice',
-})
+onMounted(loadSessions)
 
-const isInProgress = (s: InterviewSessionVO) => s.sessionStatus === 'CREATED'
+const isInProgress = (s: VoiceRecordVO) => s.sessionStatus === 'CREATED'
 
-const handleContinue = (s: InterviewSessionVO) => {
-  if(s.type==='text') {
-    router.push(`/backend/interview/exam/${s.sessionId}`)
-  }
-  else if(s.type==='voice') {
-    router.push(`/backend/voice/interview/exam/${s.sessionId}`)
-  }
-}
-
-const handleRowClick = (s: InterviewSessionVO) => {
-  if (s.type === 'voice') {
-    return
-  }
-  if(s.sessionStatus!='EVALUATED'){
-    ElMessage.error('请先完成考试')
-    return
-  }
-  router.push(`/backend/record/evaluate/${s.sessionId}`)
+const handleContinue = (s: VoiceRecordVO) => {
+  router.push(`/backend/voice/interview/exam/${s.sessionId}`)
 }
 
 const statusMap: Record<AsyncTaskStatus, { icon: any; text: string; color: string }> = {
-  PENDING: { icon: CirclePlus, text: '待分析', color: '#909399' },
+  PENDING: { icon: Loading, text: '待分析', color: '#909399' },
   PROCESSING: { icon: Loading, text: '分析中', color: '#e6a23c' },
   COMPLETED: { icon: CircleCheck, text: '已完成', color: '#67c23a' },
   FAILED: { icon: CircleClose, text: '失败', color: '#f56c6c' },
-};
-const handleDelete = async (row: InterviewSessionVO | VoiceSessionVO)=>{
+}
+
+const handleDelete = async (row: VoiceRecordVO) => {
   try {
-    // 1. 弹出确认框
     await ElMessageBox.confirm(
         '是否删除该记录？删除后将不可恢复。',
         '警告',
@@ -134,11 +90,6 @@ const handleDelete = async (row: InterviewSessionVO | VoiceSessionVO)=>{
           type: 'warning',
         }
     )
-    if (row.type === 'voice') {
-      await deleteVoiceSession(row.sessionId)
-    } else {
-      await removeSession(row.sessionId)
-    }
     sessions.value = sessions.value.filter(item => item.sessionId !== row.sessionId)
     ElMessage.success('删除成功')
   } catch (error: any) {
@@ -158,7 +109,7 @@ const handleDelete = async (row: InterviewSessionVO | VoiceSessionVO)=>{
           <el-icon style="color: #626aef;"><Monitor/></el-icon>
           <span>面试记录</span>
         </div>
-        <div class="sub-title">可继续进行中的面试</div>
+        <div class="sub-title">语音面试记录（演示数据）</div>
       </div>
       <div class="header-right">
         <el-button
@@ -177,59 +128,40 @@ const handleDelete = async (row: InterviewSessionVO | VoiceSessionVO)=>{
         :data="sessions"
         style="width: 100%; border-radius: 20px;"
         empty-text="暂无面试记录"
-        @row-click="handleRowClick"
     >
       <el-table-column label="名称" prop="sessionName" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">
           <span>{{ row.sessionName }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="类型" min-width="120" align="center">
-        <template #default="{ row }">
-          <el-tag v-if="row.type === 'voice'" type="success" effect="light">语音面试</el-tag>
-          <el-tag v-else effect="light">文字面试</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" prop="createTime" min-width="120" align="center">
+      <el-table-column label="创建时间" prop="createTime" min-width="160" align="center">
         <template #default="{ row }">
           <span>{{ row.createTime }}</span>
         </template>
       </el-table-column>
       <el-table-column label="评估状态" min-width="100" align="center">
         <template #default="{ row }">
-          <template v-if="row.sessionEvaluateStatus && row.sessionStatus !== 'CREATED'">
+          <template v-if="row.evaluationStatus">
             <div
                 class="status-text-wrapper"
-                :style="{ color: statusMap[row.sessionEvaluateStatus]?.color }"
+                :style="{ color: statusMap[row.evaluationStatus]?.color }"
             >
-              <el-icon v-if="statusMap[row.sessionEvaluateStatus]?.icon">
-                <component :is="statusMap[row.sessionEvaluateStatus]?.icon" />
+              <el-icon v-if="statusMap[row.evaluationStatus]?.icon">
+                <component :is="statusMap[row.evaluationStatus]?.icon" />
               </el-icon>
-              <el-icon v-else><CirclePlus /></el-icon>
-              <span>{{ statusMap[row.sessionEvaluateStatus]?.text || row.sessionEvaluateStatus}}</span>
+              <span>{{ statusMap[row.evaluationStatus]?.text || row.evaluationStatus }}</span>
             </div>
           </template>
-          <template v-else-if="row.type==='voice'">
-            <span>暂无</span>
-          </template>
-          <template v-else>
-              <span>请先完成考试</span>
-          </template>
+          <span v-else style="color: #909399;">暂无</span>
         </template>
       </el-table-column>
-      <el-table-column label="当前进度" min-width="100" align="center">
+      <el-table-column label="当前进度" min-width="120" align="center">
         <template #default="{ row }">
-          <template v-if="row.type === 'voice'">
-            <span v-if="row.sessionStatus === 'FINISHED'" style="color: #909399;">已完成</span>
-            <span v-else style="color: #606266;">进行中</span>
-          </template>
-          <template v-else>
-            <span v-if="row.status === 'CREATED'">第 {{ row.currentIndex }} 题</span>
-            <span v-else>已完成</span>
-          </template>
+          <span v-if="row.sessionStatus === 'FINISHED'" style="color: #909399;">已完成</span>
+          <span v-else style="color: #606266;">第 {{ row.currentTurn }} / {{ row.totalTurns }} 题</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" min-width="120"  align="center">
+      <el-table-column label="操作" min-width="120" align="center">
         <template #default="{ row }">
           <el-button
               v-if="isInProgress(row)"
@@ -238,20 +170,18 @@ const handleDelete = async (row: InterviewSessionVO | VoiceSessionVO)=>{
               :icon="VideoPlay"
               @click.stop="handleContinue(row)"
           >继续作答</el-button>
-          <div class="status-text-wrapper"
-               v-else-if="row.sessionStatus === 'EVALUATED'">
-            <el-icon  color="#67c23a"><CircleCheck/></el-icon>
-            <span style="color: #67c23a;">查看评估</span>
+          <div class="status-text-wrapper" v-else-if="row.totalScore != null">
+            <el-icon color="#67c23a"><CircleCheck/></el-icon>
+            <span style="color: #67c23a;">{{ row.totalScore }} 分</span>
           </div>
-          <span v-else-if="row.sessionStatus === 'FINISHED'">已结束</span>
+          <span v-else style="color: #909399;">已结束</span>
         </template>
       </el-table-column>
       <el-table-column label="删除" width="100" align="center">
-        <template  #default="{ row }">
-          <el-icon @click.stop="handleDelete(row)"
-                   class="delete-icon"
-                   size="16" >
-            <Delete/></el-icon>
+        <template #default="{ row }">
+          <el-icon @click.stop="handleDelete(row)" class="delete-icon" size="16">
+            <Delete/>
+          </el-icon>
         </template>
       </el-table-column>
     </el-table>
@@ -295,9 +225,6 @@ const handleDelete = async (row: InterviewSessionVO | VoiceSessionVO)=>{
 }
 .record-table {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-:deep(.record-table .el-table__body .el-table__row) {
-  cursor: pointer;
 }
 :deep(.record-table th.el-table__cell) {
   color: #333;

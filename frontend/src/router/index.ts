@@ -31,100 +31,37 @@ const router = createRouter({
           path: '/backend/dashboard',
           name: 'dashboard',
           component: () => import('@/views/dashboard.vue'),
-          meta: {
-            title: '工作台',
-            icon: 'DataBoard'
-          }
-        },
-        {
-          path: '/backend/resume',
-          name: 'resume',
-          component: () => import('@/views/resume.vue'),
-          meta: {
-            title: '简历管理',
-            icon: 'Files'
-          }
-        },
-        {
-          path: '/backend/interview',
-          name: 'interview',
-          component: () => import('@/views/interview.vue'),
-          meta: {
-            title: '模拟面试',
-            icon: 'Monitor'
-          }
+          meta: { title: '工作台', icon: 'DataBoard' }
         },
         {
           path: '/backend/record',
           name: 'record',
           component: () => import('@/views/record.vue'),
-          meta: {
-            title: '面试记录',
-            icon: 'List'
-          }
+          meta: { title: '面试记录', icon: 'List' }
         },
         {
           path: '/backend/knowledgeBase',
           name: 'knowledgeBase',
           component: () => import('@/views/knowledgeBase.vue'),
-          meta: {
-            title: '面试知识库',
-            icon: 'Reading'
-          }
+          meta: { title: '知识库管理', icon: 'Reading' }
+        },
+        {
+          path: '/backend/kbChat',
+          name: 'kbChat',
+          component: () => import('@/views/kbChat.vue'),
+          meta: { title: '知识库对话', icon: 'ChatDotRound' }
         },
         {
           path: '/backend/knowledgeBase/upload',
           name: 'knowledgeBaseUpload',
           component: () => import('@/views/knowledgeBaseUpload.vue'),
-          meta: {
-            title: '上传知识库',
-            icon: 'Upload'
-          }
+          meta: { title: '上传知识库', icon: 'Upload' }
         },
         {
-          path: '/backend/knowledgeBase/detail/:id',
-          name: 'knowledgeBaseDetail',
-          component: () => import('@/views/kbDetail.vue'),
-          meta: {
-            title: '知识库详情',
-            icon: 'DocumentDetail'
-          }
-        },
-        {
-          path: 'resume/detail/:id',
-          name: 'resumeDetail',
-          component: () => import('@/views/resumeDetail.vue'),
-          meta: {
-            title: '简历详情',
-            icon: 'DocumentDetail'
-          }
-        },
-        {
-          path: 'interview/exam/:sessionId',
-          name: 'interviewExam',
-          component: () => import('@/views/interviewExam.vue'),
-          meta: {
-            title: '面试考试',
-            icon: 'Monitor'
-          }
-        },
-        {
-          path: 'record/evaluate/:sessionId',
-          name: 'evaluate',
-          component: () => import('@/views/evaluate.vue'),
-          meta: {
-            title: '面试记录详情',
-            icon: 'DocumentDetail'
-          }
-        },
-        {
-          path:'voice/interview/exam/:sessionId',
-          name:'voiceInterview',
-          component: ()=> import('@/views/voiceInterviewExam.vue'),
-          meta: {
-            title: '语音面试',
-            icon: 'Microphone'
-          }
+          path: 'voice/interview/exam/:sessionId',
+          name: 'voiceInterview',
+          component: () => import('@/views/voiceInterviewExam.vue'),
+          meta: { title: '语音面试', icon: 'Microphone' }
         }
       ]
     }

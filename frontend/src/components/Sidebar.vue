@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DataBoard, Monitor, Files, Reading } from "@element-plus/icons-vue";
+import { DataBoard, List, Reading, ChatDotRound } from "@element-plus/icons-vue";
 
 import { useRouter } from 'vue-router'
 
@@ -7,9 +7,9 @@ const router = useRouter()
 
 const menus = [
   { path: '/backend/dashboard', title: '工作台', icon: DataBoard },
-  { path: '/backend/interview', title: '开始面试', icon: Monitor },
-  { path: '/backend/resume', title: '简历管理', icon: Files },
-  { path: '/backend/knowledgeBase', title: '知识库', icon: Reading }
+  { path: '/backend/kbChat', title: '知识库对话', icon: ChatDotRound },
+  { path: '/backend/knowledgeBase', title: '知识库管理', icon: Reading },
+  { path: '/backend/record', title: '面试记录', icon: List }
 ]
 
 const handleMenuClick = (path: string) => {

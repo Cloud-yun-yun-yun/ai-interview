@@ -3,14 +3,55 @@ import { computed, onBeforeUnmount, ref, onMounted } from "vue";
 import { useRouter ,useRoute } from "vue-router";
 import { Mute, Microphone, Promotion, RefreshRight } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
-import {
-  getVoiceCurrentTurn,
-  submitVoiceTurn,
-  uploadVoiceAudio,
-  getVoiceSession,
-  type VoiceTurnVO,
-  type VoiceSessionVO,
-} from "@/api/business.ts";
+import type { VoiceTurnVO, VoiceSessionVO } from "@/api/business.ts";
+
+// ==================== 假数据（语音后端已下线，视图保留供后续复用） ====================
+// 模拟一个 3 题的语音面试：题目固定，作答后推进回合，最后一题结束。
+const MOCK_QUESTIONS = [
+  '请做一个简短的自我介绍。',
+  '聊聊你最熟悉的一个项目，以及你在其中的角色。',
+  '你认为一名优秀的工程师最重要的特质是什么？'
+]
+
+let mockTurnIndex = 0
+
+const makeSession = (turnIndex: number): VoiceSessionVO => ({
+  sessionId: route.params.sessionId as string || 'mock-session',
+  userId: 0,
+  currentTurn: turnIndex,
+  totalTurns: MOCK_QUESTIONS.length,
+  sessionStatus: turnIndex >= MOCK_QUESTIONS.length ? 'FINISHED' : 'CREATED',
+  evaluationStatus: 'COMPLETED' as any,
+  resumeId: 0,
+  introAudioUrl: '',
+  createTime: '',
+  sessionName: '语音面试（演示）',
+  totalScore: 88,
+  type: 'voice',
+  questionGenStatus: 'COMPLETED'
+})
+
+const makeTurn = (turnIndex: number): VoiceTurnVO => ({
+  sessionId: route.params.sessionId as string || 'mock-session',
+  turnIndex,
+  questionContent: MOCK_QUESTIONS[Math.min(turnIndex, MOCK_QUESTIONS.length - 1)] || '',
+  questionAudioUrl: ''
+})
+
+const getVoiceCurrentTurn = async (_sessionId: string): Promise<VoiceTurnVO> =>
+  makeTurn(mockTurnIndex)
+
+const getVoiceSession = async (_sessionId: string): Promise<VoiceSessionVO> =>
+  makeSession(mockTurnIndex)
+
+const uploadVoiceAudio = async (_sessionId: string, _file: Blob, _filename?: string): Promise<string> =>
+  'mock-audio-key'
+
+const submitVoiceTurn = async (_dto: any): Promise<VoiceSessionVO> => {
+  mockTurnIndex += 1
+  return makeSession(mockTurnIndex)
+}
+// ==================== 假数据结束 ====================
 
 const router = useRouter()
 const route = useRoute()
