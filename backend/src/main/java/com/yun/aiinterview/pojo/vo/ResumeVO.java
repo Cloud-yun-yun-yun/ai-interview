@@ -5,7 +5,6 @@ public record ResumeVO(
         Long id,
         Long userId,
         Integer textLength,
-        String interviewStatus,
-        AsyncTaskStatus asyncTaskStatus
+        String interviewStatus
 ) {
 }

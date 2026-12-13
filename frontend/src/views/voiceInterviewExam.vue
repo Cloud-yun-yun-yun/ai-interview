@@ -6,7 +6,7 @@ import { ElMessage } from 'element-plus'
 import robotFace from '@/assets/robot_face.png'
 import { getVoiceApiKey, getVoice, VOICE_PRESETS } from '@/utils/chatConfig'
 import { OmniRealtimeClient, buildInstructions } from '@/utils/omniRealtime'
-import { buildInterviewPrompt } from '@/api/business'
+import { buildInterviewPrompt, finishVoiceSession } from '@/api/business'
 import { createRecorder, sendPcmInChunks, PcmPlayer } from '@/utils/audio'
 import type { RecorderHandlers } from '@/utils/audio'
 
@@ -33,6 +33,8 @@ let manualClose = false
 // 配置摘要：由准备页通过 query 传入，后端编排提示词成功后用返回值覆盖为权威数据
 // API Key 每次开始时读取：界面配置优先，未配置回退到 .env.local 的 VITE_ALIYUN_APIKEY
 /** 方向 id / 简历 id：传给后端编排接口 */
+/** 会话 id：路径参数，进入本页时已由准备页登记 */
+const sessionId = computed(() => (route.params.sessionId as string) || '')
 const directionId = computed(() => (route.query.directionId as string) || '')
 const resumeId = computed(() => (route.query.resumeId as string) || '')
 /** 面试方向名称：来自准备页，直接进本页时兜底 */
@@ -249,9 +251,18 @@ const recorderHandlers: RecorderHandlers = {
   },
 }
 
+/** 向后端上报面试结束（记时长）；用 flag 防止重复上报 */
+let finishReported = false
+function reportFinish() {
+  if (finishReported || !sessionId.value) return
+  finishReported = true
+  const seconds = startedAt.value ? Math.floor((Date.now() - startedAt.value) / 1000) : 0
+  finishVoiceSession(sessionId.value, seconds).catch(e => console.warn('上报面试结束失败：', e))
+}
+
 /** 点击红色 X：结束面试并退出 */
 function finishInterview() {
-  if (disconnected.value) { router.back(); return }
+  if (disconnected.value) { reportFinish(); router.back(); return }
   if (finished.value) return
   finished.value = true
   manualClose = true
@@ -262,6 +273,7 @@ function finishInterview() {
   client?.close()
   client = null
   micOn.value = false
+  reportFinish()
   ElMessage.success('面试已结束')
   router.back()
 }
@@ -299,6 +311,8 @@ onBeforeUnmount(() => {
   manualClose = true
   client?.close()
   client = null
+  // 退出即结束：兜底上报，确保离开页面也标记 FINISHED
+  reportFinish()
 })
 </script>
 

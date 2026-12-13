@@ -8,7 +8,7 @@
         表会建在你「当前打开查询窗口所选中」的那个库里，执行前确认库选对。
   适配镜像：pgvector/pgvector:pg16（vector(1024) 类型 + hnsw 索引需 pgvector）
   重复执行：扩展/序列带 IF NOT EXISTS；建表为 DROP + CREATE，重跑会清空重建。
-  当前模块：用户、简历（轻量上传解析）、知识库（上传+向量化）、向量库、RAG 对话。
+  当前模块：用户、简历（轻量上传解析）、知识库（上传+向量化）、向量库、RAG 对话、语音面试会话。
  ============================================================================
 */
 
@@ -20,6 +20,7 @@ CREATE EXTENSION IF NOT EXISTS "vector";      -- vector(1024) 类型 + hnsw 索�
 CREATE SEQUENCE IF NOT EXISTS knowledge_bases_id_seq;
 CREATE SEQUENCE IF NOT EXISTS resume_id_seq;
 CREATE SEQUENCE IF NOT EXISTS user_id_seq;
+CREATE SEQUENCE IF NOT EXISTS voice_interview_session_id_seq;
 
 -- ===================== 3. 建表 =====================
 
@@ -55,13 +56,20 @@ DROP TABLE IF EXISTS "resume";
 CREATE TABLE "resume" (
   "id" int8 NOT NULL DEFAULT nextval('resume_id_seq'::regclass),
   "user_id" int8 NOT NULL,
-  "async_task_status" varchar(20) COLLATE "pg_catalog"."default" NOT NULL DEFAULT '0'::character varying,
   "content" text COLLATE "pg_catalog"."default",
   "text_length" int4,
   "file_hash" varchar(64) COLLATE "pg_catalog"."default",
   "name" varchar(50) COLLATE "pg_catalog"."default",
   "interview_status" varchar(50) COLLATE "pg_catalog"."default"
 );
+COMMENT ON COLUMN "resume"."id" IS '主键';
+COMMENT ON COLUMN "resume"."user_id" IS '上传者 ID（逻辑外键 → sys_user.id）';
+COMMENT ON COLUMN "resume"."content" IS '简历完整原文';
+COMMENT ON COLUMN "resume"."text_length" IS '解析出的文本字符数';
+COMMENT ON COLUMN "resume"."file_hash" IS '文件 SHA-256 哈希（用于去重/校验）';
+COMMENT ON COLUMN "resume"."name" IS '简历名称';
+COMMENT ON COLUMN "resume"."interview_status" IS '是否可用于面试：ACCEPT / REJECT';
+COMMENT ON TABLE "resume" IS '简历主表';
 
 DROP TABLE IF EXISTS "sys_user";
 CREATE TABLE "sys_user" (
@@ -112,6 +120,30 @@ CACHE 1
 COMMENT ON COLUMN "rag_chat_message"."role" IS '消息角色：user / assistant';
 COMMENT ON TABLE "rag_chat_message" IS '知识库对话消息（记忆）';
 
+-- ===================== 语音面试会话 =====================
+DROP TABLE IF EXISTS "voice_interview_session";
+CREATE TABLE "voice_interview_session" (
+  "id" int8 NOT NULL DEFAULT nextval('voice_interview_session_id_seq'::regclass),
+  "session_id" varchar(64) COLLATE "pg_catalog"."default" NOT NULL,
+  "user_id" int8 NOT NULL,
+  "direction_id" varchar(32) COLLATE "pg_catalog"."default",
+  "direction_name" varchar(100) COLLATE "pg_catalog"."default",
+  "resume_id" int8,
+  "resume_name" varchar(100) COLLATE "pg_catalog"."default",
+  "session_status" varchar(20) COLLATE "pg_catalog"."default" DEFAULT 'CREATED'::character varying,
+  "duration_seconds" int4 DEFAULT 0,
+  "create_time" timestamp(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "update_time" timestamp(6) DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON COLUMN "voice_interview_session"."session_id" IS '会话 UUID，作为前端路径参数与业务标识';
+COMMENT ON COLUMN "voice_interview_session"."direction_id" IS '面试方向 id：frontend/java/python/fullstack/general';
+COMMENT ON COLUMN "voice_interview_session"."direction_name" IS '面试方向名称（冗余，方便展示）';
+COMMENT ON COLUMN "voice_interview_session"."resume_id" IS '简历 id，可为空（通用面试）';
+COMMENT ON COLUMN "voice_interview_session"."resume_name" IS '简历名称（冗余，方便展示）';
+COMMENT ON COLUMN "voice_interview_session"."session_status" IS '会话状态：CREATED/FINISHED（实时面试，退出即结束）';
+COMMENT ON COLUMN "voice_interview_session"."duration_seconds" IS '面试时长（秒）';
+COMMENT ON TABLE "voice_interview_session" IS '语音面试会话';
+
 -- ===================== 4. 约束 / 索引 =====================
 
 -- knowledge_bases
@@ -149,3 +181,13 @@ CREATE INDEX "idx_rag_message_session" ON "rag_chat_message" USING btree (
   "id" COLLATE "pg_catalog"."default" "pg_catalog"."int8_ops" ASC NULLS LAST
 );
 ALTER TABLE "rag_chat_message" ADD CONSTRAINT "rag_chat_message_pkey" PRIMARY KEY ("id");
+
+-- voice_interview_session
+CREATE UNIQUE INDEX "uk_voice_session_id" ON "voice_interview_session" USING btree (
+  "session_id" COLLATE "pg_catalog"."default" "pg_catalog"."text_ops" ASC NULLS LAST
+);
+CREATE INDEX "idx_voice_session_user" ON "voice_interview_session" USING btree (
+  "user_id" COLLATE "pg_catalog"."default" "pg_catalog"."int8_ops" ASC NULLS LAST,
+  "create_time" DESC NULLS LAST
+);
+ALTER TABLE "voice_interview_session" ADD CONSTRAINT "voice_interview_session_pkey" PRIMARY KEY ("id");

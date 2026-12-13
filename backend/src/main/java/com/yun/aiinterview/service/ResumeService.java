@@ -6,7 +6,6 @@ import lombok.extern.slf4j.Slf4j;
 import com.yun.aiinterview.entity.Resume;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.ResumeMapper;
-import com.yun.aiinterview.pojo.vo.AsyncTaskStatus;
 import com.yun.aiinterview.pojo.vo.ResumeVO;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -78,7 +77,6 @@ public class ResumeService extends ServiceImpl<ResumeMapper, Resume> {
                 .userId(userId)
                 .content(text)
                 .textLength(len)
-                .asyncTaskStatus(AsyncTaskStatus.COMPLETED)
                 .name(name)
                 .fileHash(fileHash)
                 .interviewStatus(ACCEPT_INTERVIEW)
@@ -110,7 +108,7 @@ public class ResumeService extends ServiceImpl<ResumeMapper, Resume> {
                                 .eq(Resume::getUserId, userId)
                                 .orderByDesc(Resume::getId))
                 .stream()
-                .map(r -> new ResumeVO(r.getName(), r.getId(), r.getUserId(), r.getTextLength(), r.getInterviewStatus(), r.getAsyncTaskStatus()))
+                .map(r -> new ResumeVO(r.getName(), r.getId(), r.getUserId(), r.getTextLength(), r.getInterviewStatus()))
                 .collect(Collectors.toList());
     }
 }

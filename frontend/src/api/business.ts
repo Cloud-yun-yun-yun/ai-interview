@@ -20,7 +20,6 @@ export interface ResumeVO {
     userId: number;
     textLength: number;
     interviewStatus: string;
-    asyncTaskStatus: AsyncTaskStatus;
 }
 
 export async function getResumeList(): Promise<ResumeVO[]> {
@@ -61,29 +60,21 @@ export function deleteKnowledgeBase(kbId: number) {
 
 // ==================== 语音面试（接口保留，视图暂用假数据，后续复用） ====================
 
+/** 面试记录列表项 */
 export interface VoiceSessionVO {
     sessionId: string;
-    userId: number;
-    currentTurn: number;
-    totalTurns: number;
+    directionName: string;
+    resumeName: string;
     sessionStatus: string;
-    evaluationStatus?: AsyncTaskStatus;
-    resumeId: number;
-    introAudioUrl: string;
-    outroAudioUrl?: string;
+    durationSeconds: number;
+    resumeId: number | null;
     createTime: string;
-    sessionName: string;
-    totalScore?: number;
-    feedback?: string;
-    type: string;
-    questionGenStatus?: string;
 }
 
-export interface VoiceTurnVO {
-    sessionId: string;
-    turnIndex: number;
-    questionContent: string;
-    questionAudioUrl: string;
+/** 首页面试统计 */
+export interface InterviewStatsVO {
+    total: number;
+    lastSevenDays: number;
 }
 
 /** 后端编排好的面试系统提示词 */
@@ -101,22 +92,11 @@ export function buildInterviewPrompt(directionId: string, resumeId?: number | st
     }) as any
 }
 
-export interface VoiceSubmitDTO {
-    sessionId: string;
-    userAudioKey: string;
-    turnIndex: number;
-}
-
-/** 创建语音面试会话 */
-export function createVoiceInterviewSession(resumeId: number | string) {
-    return service.post<VoiceSessionVO>('/api/interview/voice/session/create', null, {
-        params: { resumeId }
+/** 开始面试：登记会话，返回 sessionId（作为考试页路径参数） */
+export function createVoiceInterviewSession(directionId: string, resumeId?: number | string | null) {
+    return service.post<string>('/api/interview/voice/session/create', null, {
+        params: { directionId, resumeId: resumeId || null }
     }) as any
-}
-
-/** 获取当前回合（问题 + 音频 url） */
-export function getVoiceCurrentTurn(sessionId: string) {
-    return service.get<VoiceTurnVO>('/api/interview/voice/current/turn', { params: { sessionId } }) as any
 }
 
 /** 语音面试会话列表 */
@@ -124,29 +104,21 @@ export function getVoiceSessionList() {
     return service.get<VoiceSessionVO[]>('/api/interview/voice/session/list') as any
 }
 
-/** 获取当前语音面试会话 */
-export function getVoiceSession(sessionId: string) {
-    return service.get<VoiceSessionVO>('/api/interview/voice/current/session', { params: { sessionId } }) as any
-}
-
-/** 提交当前回合回答 */
-export function submitVoiceTurn(dto: VoiceSubmitDTO) {
-    return service.post<VoiceSessionVO>('/api/interview/voice/submit/turn', dto) as any
-}
-
-/** 上传用户回答音频，返回存储 key */
-export function uploadVoiceAudio(sessionId: string, file: Blob, filename = 'answer.mp3') {
-    const formData = new FormData()
-    formData.append('file', file, filename)
-    formData.append('sessionId', sessionId)
-    return service.post<string>('/api/interview/voice/audio/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+/** 结束面试：标记完成并记录时长（秒） */
+export function finishVoiceSession(sessionId: string, durationSeconds = 0) {
+    return service.post<void>('/api/interview/voice/session/finish', null, {
+        params: { sessionId, durationSeconds }
     }) as any
 }
 
 /** 删除语音面试会话 */
 export function deleteVoiceSession(sessionId: string) {
     return service.delete('/api/interview/voice/session/remove', { params: { sessionId } }) as any
+}
+
+/** 首页面试统计 */
+export function getInterviewStats() {
+    return service.get<InterviewStatsVO>('/api/interview/voice/stats') as any
 }
 
 // ==================== 知识库对话（RAG） ====================

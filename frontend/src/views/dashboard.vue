@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   UploadFilled, Key, DataAnalysis, ArrowRight, Reading,
   DocumentAdd, ChatDotRound, Cpu, SwitchButton, Microphone, Edit, Lock
 } from '@element-plus/icons-vue'
-import { uploadResume } from '@/api/business'
+import { uploadResume, getInterviewStats } from '@/api/business'
 import ModelConfigDialog from '@/components/ModelConfigDialog.vue'
 import {
   hasChatApiKey, getModelName, getProvider, getProviderPreset, getVoice, VOICE_PRESETS
@@ -31,9 +31,19 @@ function refreshConfig() {
   configured.value = hasChatApiKey()
 }
 
-// 语音面试后端已下线，记录数暂用本地占位，后续接入真实数据
-const voiceInterviewCount = ref(0)
-const inProgressCount = ref(0)
+// 面试统计：后端真实数据
+const totalInterviews = ref(0)
+const lastSevenDays = ref(0)
+
+onMounted(async () => {
+  try {
+    const stats = await getInterviewStats()
+    totalInterviews.value = stats?.total ?? 0
+    lastSevenDays.value = stats?.lastSevenDays ?? 0
+  } catch (e) {
+    console.error('获取面试统计失败：', e)
+  }
+})
 
 async function handleResumeUpload(file: File) {
   uploading.value = true
@@ -102,6 +112,9 @@ async function handleLogout() {
           <div class="upload-tip">支持 PDF / Word / Markdown / TXT</div>
         </el-upload>
         <p class="card-desc" style="margin-top: 12px;">简历已在上传时完成解析，用于知识库对话参考。</p>
+        <el-button class="card-btn" text type="primary" @click="go('/backend/resume')">
+          管理简历 <el-icon><ArrowRight /></el-icon>
+        </el-button>
       </section>
 
       <!-- 模型配置（展示当前值 + 修改按钮） -->
@@ -149,12 +162,12 @@ async function handleLogout() {
         <p class="card-desc">你的面试数据概览。</p>
         <div class="stat-list">
           <div class="stat-item">
-            <span class="stat-label">语音面试总次数</span>
-            <span class="stat-value">{{ voiceInterviewCount }}</span>
+            <span class="stat-label">面试总次数</span>
+            <span class="stat-value">{{ totalInterviews }}</span>
           </div>
           <div class="stat-item">
-            <span class="stat-label">进行中的面试</span>
-            <span class="stat-value accent">{{ inProgressCount }}</span>
+            <span class="stat-label">近七天面试次数</span>
+            <span class="stat-value accent">{{ lastSevenDays }}</span>
           </div>
         </div>
         <el-button class="card-btn" text type="primary" @click="go('/backend/record')">

@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
- * 语音面试准备页：选择面试方向、简历、音色，点击开始进入考试页。
- * 测试阶段不创建后端会话，选择结果通过 query 传给考试页，音色存入 chatConfig。
+ * 语音面试准备页：选择面试方向、简历、音色，点击开始先登记会话，
+ * 拿到 sessionId 作为路径参数进入考试页，音色存入 chatConfig。
  */
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Microphone, Document, Headset, ArrowRight, MagicStick } from '@element-plus/icons-vue'
-import { getResumeList, type ResumeVO } from '@/api/business'
+import { getResumeList, createVoiceInterviewSession, type ResumeVO } from '@/api/business'
 import { VOICE_PRESETS, getVoice, setVoice } from '@/utils/chatConfig'
 
 const router = useRouter()
+const starting = ref(false)
 
 /** 内联品牌 SVG：Vue / Java 咖啡 / Python 蟒蛇 / Node 六边形 */
 const BRAND_SVG: Record<string, string> = {
@@ -57,26 +58,37 @@ const selectedVoice = ref(getVoice())
 onMounted(async () => {
   try {
     const list = await getResumeList()
-    resumes.value = Array.isArray(list) ? list : []
+    // 只有可用于面试（解析完成）的简历才允许被选中
+    resumes.value = Array.isArray(list) ? list.filter(r => r.interviewStatus === 'ACCEPT') : []
   } catch {
     resumes.value = []
   }
 })
 
-function startInterview() {
-  const direction = DIRECTIONS.find(d => d.id === selectedDirection.value)!
-  setVoice(selectedVoice.value)
-  const resume = resumes.value.find(r => r.id === selectedResume.value)
-  router.push({
-    path: '/backend/voice/interview/exam',
-    query: {
-      direction: direction.label,
-      directionId: direction.id,
-      resume: resume ? resume.name : '',
-      resumeId: resume ? String(resume.id) : ''
-    }
-  })
-  ElMessage.success('准备完成，开始面试')
+async function startInterview() {
+  if (starting.value) return
+  starting.value = true
+  try {
+    const direction = DIRECTIONS.find(d => d.id === selectedDirection.value)!
+    setVoice(selectedVoice.value)
+    // 先登记会话，后端返回 sessionId
+    const sessionId = await createVoiceInterviewSession(direction.id, selectedResume.value || null)
+    // 以 sessionId 作为路径参数进入考试页；方向/简历名称仍走 query 供摘要展示
+    router.push({
+      path: `/backend/voice/interview/exam/${sessionId}`,
+      query: {
+        direction: direction.label,
+        directionId: direction.id,
+        resume: selectedResume.value ? (resumes.value.find(r => r.id === selectedResume.value)?.name || '') : ''
+      }
+    })
+    ElMessage.success('准备完成，开始面试')
+  } catch (e) {
+    console.error('登记面试会话失败：', e)
+    ElMessage.error('开始面试失败，请稍后重试')
+  } finally {
+    starting.value = false
+  }
 }
 </script>
 
@@ -141,8 +153,8 @@ function startInterview() {
         </div>
       </div>
 
-      <button class="start-btn" @click="startInterview">
-        开始语音面试 <el-icon><ArrowRight /></el-icon>
+      <button class="start-btn" :disabled="starting" @click="startInterview">
+        {{ starting ? '正在开始…' : '开始语音面试' }} <el-icon><ArrowRight /></el-icon>
       </button>
     </section>
   </div>

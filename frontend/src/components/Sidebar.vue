@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DataBoard, List, Reading, ChatDotRound, Microphone } from "@element-plus/icons-vue";
+import { DataBoard, List, Reading, ChatDotRound, Microphone, Document } from "@element-plus/icons-vue";
 
 import { useRouter } from 'vue-router'
 
@@ -10,6 +10,7 @@ const menus = [
   { path: '/backend/voice/interview/prepare', title: '语音面试', icon: Microphone },
   { path: '/backend/kbChat', title: '知识库对话', icon: ChatDotRound },
   { path: '/backend/knowledgeBase', title: '知识库管理', icon: Reading },
+  { path: '/backend/resume', title: '简历管理', icon: Document },
   { path: '/backend/record', title: '面试记录', icon: List }
 ]
 

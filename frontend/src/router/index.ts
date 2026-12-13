@@ -46,6 +46,18 @@ const router = createRouter({
           meta: { title: '知识库管理', icon: 'Reading' }
         },
         {
+          path: '/backend/resume',
+          name: 'resumeManage',
+          component: () => import('@/views/resumeManage.vue'),
+          meta: { title: '简历管理', icon: 'Document' }
+        },
+        {
+          path: '/backend/resume/upload',
+          name: 'resumeUpload',
+          component: () => import('@/views/resumeUpload.vue'),
+          meta: { title: '上传简历', icon: 'Upload' }
+        },
+        {
           path: '/backend/kbChat',
           name: 'kbChat',
           component: () => import('@/views/kbChat.vue'),
@@ -64,7 +76,7 @@ const router = createRouter({
           meta: { title: '面试准备', icon: 'Microphone' }
         },
         {
-          path: 'voice/interview/exam',
+          path: 'voice/interview/exam/:sessionId',
           name: 'voiceInterview',
           component: () => import('@/views/voiceInterviewExam.vue'),
           meta: { title: '语音面试', icon: 'Microphone' }

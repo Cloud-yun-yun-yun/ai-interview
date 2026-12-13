@@ -6,7 +6,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import com.yun.aiinterview.pojo.vo.AsyncTaskStatus;
 
 /**
  * 简历主表
@@ -28,8 +27,6 @@ public class Resume {
 
     /** 上传者 ID（逻辑外键 → user.id） */
     private Long userId;
-    
-    private AsyncTaskStatus asyncTaskStatus = AsyncTaskStatus.PENDING;
 
     /** 简历完整原文 */
     private String content;

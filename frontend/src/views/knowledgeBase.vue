@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  ArrowRight, Delete, Document, Reading, CirclePlus, Loading, CircleCheck, CircleClose
+  Delete, Document, Reading, Loading, CircleCheck, CircleClose
 } from "@element-plus/icons-vue";
 import {
   getKnowledgeBaseList,
@@ -11,6 +11,7 @@ import {
   type AsyncTaskStatus
 } from "@/api/business";
 import { ElMessage, ElMessageBox } from "element-plus";
+import ManagePage from '@/components/ManagePage.vue';
 
 const POLL_INTERVAL = 3000;
 let pollingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -38,7 +39,7 @@ const handleDelete = async (kbId: number) => {
     ElMessage.success('删除成功');
     kbList.value = kbList.value.filter(item => item.id !== kbId);
   } catch (e: any) {
-    if (e === 'cancel' || e?.toString?.() === 'cancel') {
+    if (e === 'cancel' || e?.toString?.() === 'cancel' || e?.message === 'cancel') {
       return;
     }
     ElMessage.error('删除失败');
@@ -55,14 +56,18 @@ const stopPolling = () => {
 const startPolling = () => {
   stopPolling();
   pollingTimer = setTimeout(async () => {
-    const res = await getKnowledgeBaseList();
-    kbList.value = res || [];
-    const hasAsyncTask = res.some((item) =>
-        ['PENDING', 'PROCESSING'].includes(item.vectorStatus)
-    );
-    if (hasAsyncTask) {
-      startPolling();
-    } else {
+    try {
+      const res = await getKnowledgeBaseList();
+      kbList.value = res || [];
+      const hasAsyncTask = res.some((item) =>
+          ['PENDING', 'PROCESSING'].includes(item.vectorStatus)
+      );
+      if (hasAsyncTask) {
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    } catch {
       stopPolling();
     }
   }, POLL_INTERVAL);
@@ -85,40 +90,22 @@ onMounted(async () => {
     loading.value = false;
   }
 })
+
+onBeforeUnmount(stopPolling);
 </script>
 
 <template>
-  <div class="kb-header">
-    <div class="header-left">
-      <div class="title">
-        <el-icon style="color: #626aef;"><Reading /></el-icon>
-        <span>知识库管理</span>
-      </div>
-      <div class="sub-title">
-        上传文档并向量化，供知识库对话使用
-      </div>
-    </div>
-    <div class="header-right">
-      <el-button
-          color="#626aef"
-          style="height: 40px;
-                 border-radius: 15px;"
-          @click="handleUpload"
-      >
-        上传知识库<el-icon class="el-icon--right"><ArrowRight /></el-icon>
-      </el-button>
-    </div>
-  </div>
-
-  <div class="kb-content">
-    <el-table
-        class="kb-table"
-        :data="kbList"
-        v-loading="loading"
-        style="width: 100%;
-               border-radius: 20px;"
-        empty-text="暂无知识库"
-    >
+  <ManagePage
+      title="知识库管理"
+      subtitle="上传文档并向量化，供知识库对话使用"
+      action-text="上传知识库"
+      :icon="Reading"
+      :data="kbList"
+      :loading="loading"
+      empty-text="暂无知识库"
+      @action="handleUpload"
+  >
+    <template #columns>
       <el-table-column label="知识库名称" min-width="200">
         <template #default="scope">
           <div class="name-with-icon">
@@ -128,53 +115,30 @@ onMounted(async () => {
         </template>
       </el-table-column>
 
-      <el-table-column prop="fileSize" label="文件大小" min-width="120">
-        <template #default="scope">
-          <span>{{ scope.row.fileSize }}</span>
-        </template>
-      </el-table-column>
-
-      <el-table-column prop="uploadTime" label="上传时间" min-width="160">
-        <template #default="scope">
-          <span>{{ scope.row.uploadTime }}</span>
-        </template>
-      </el-table-column>
+      <el-table-column prop="fileSize" label="文件大小" min-width="120" />
+      <el-table-column prop="uploadTime" label="上传时间" min-width="160" />
 
       <el-table-column label="向量化状态" min-width="140" align="center">
         <template #default="scope">
           <template v-if="scope.row.vectorStatus">
-            <div
-                class="status-text-wrapper"
-                :style="{ color: vectorStatusMap[scope.row.vectorStatus]?.color }"
-            >
-              <el-icon
-                  :class="{ 'is-loading': scope.row.vectorStatus === 'PENDING' || scope.row.vectorStatus === 'PROCESSING' }"
-              >
+            <div class="status-text-wrapper" :style="{ color: vectorStatusMap[scope.row.vectorStatus]?.color }">
+              <el-icon :class="{ 'is-loading': ['PENDING','PROCESSING'].includes(scope.row.vectorStatus) }">
                 <component :is="vectorStatusMap[scope.row.vectorStatus]?.icon" />
               </el-icon>
               <span>{{ vectorStatusMap[scope.row.vectorStatus]?.text || scope.row.vectorStatus }}</span>
             </div>
           </template>
-          <template v-else>
-            <span style="color: #909399;">未处理</span>
-          </template>
+          <span v-else style="color: #909399;">未处理</span>
         </template>
       </el-table-column>
 
       <el-table-column label="操作" min-width="100" fixed="right" align="center">
         <template #default="scope">
-          <el-button
-              type="danger"
-              link
-              :icon="Delete"
-              @click.stop="handleDelete(scope.row.id)"
-          >
-            删除
-          </el-button>
+          <el-button type="danger" link :icon="Delete" @click.stop="handleDelete(scope.row.id)">删除</el-button>
         </template>
       </el-table-column>
-    </el-table>
-  </div>
+    </template>
+  </ManagePage>
 </template>
 
 <style scoped>
@@ -185,51 +149,6 @@ onMounted(async () => {
 }
 .name-with-icon .el-icon {
   color: #909399;
-}
-.kb-header {
-  font-size: 20px;
-  font-weight: bold;
-  margin-bottom: 20px;
-  display: flex;
-  padding: 20px;
-  justify-content: space-between;
-  background-color: #ffffff;
-  border-radius: 20px;
-}
-.header-left {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.header-right {
-  display: flex;
-  align-items: center;
-}
-.title {
-  font-size: 24px;
-  color: #333;
-  font-weight: bold;
-  line-height: 1.8;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sub-title {
-  color: #909399;
-  font-size: 14px;
-}
-.kb-table {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-:deep(.kb-table th.el-table__cell) {
-  color: #333;
-  font-weight: 600;
-  background-color: #ffffff;
-}
-:deep(.kb-table .el-table__body td.el-table__cell) {
-  height: 60px;
-  color: #606266;
-  font-size: 14px;
 }
 .status-text-wrapper {
   display: flex;
@@ -242,11 +161,7 @@ onMounted(async () => {
   animation: rotating 2s linear infinite;
 }
 @keyframes rotating {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 </style>
