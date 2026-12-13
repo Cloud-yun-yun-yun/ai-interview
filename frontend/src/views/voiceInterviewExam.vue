@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Close, Microphone, Mute, Phone } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import robotFace from '@/assets/robot_face.png'
-import { getVoiceApiKey } from '@/utils/chatConfig'
+import { getVoiceApiKey, getVoice, VOICE_PRESETS } from '@/utils/chatConfig'
 import { OmniRealtimeClient, buildInstructions } from '@/utils/omniRealtime'
+import { buildInterviewPrompt } from '@/api/business'
 import { createRecorder, sendPcmInChunks, PcmPlayer } from '@/utils/audio'
 import type { RecorderHandlers } from '@/utils/audio'
 
 const router = useRouter()
+const route = useRoute()
 
 // ==================== 页面状态 ====================
 /** idle 未开始 / connecting 连接中 / connected 已连接 / listening 聆听 / thinking 思考 / speaking 播放 / closed 关闭 */
@@ -28,12 +30,19 @@ let uploadWatchdog: ReturnType<typeof setTimeout> | null = null
 let replyWatchdog: ReturnType<typeof setTimeout> | null = null
 let manualClose = false
 
-// 配置摘要：测试阶段不做后端读取，简历/JD 暂用占位
+// 配置摘要：由准备页通过 query 传入，后端编排提示词成功后用返回值覆盖为权威数据
 // API Key 每次开始时读取：界面配置优先，未配置回退到 .env.local 的 VITE_ALIYUN_APIKEY
-const resumeText = ref('')
-const jd = ref('')
-const resumeSummary = computed(() => (resumeText.value ? `已载入 ${resumeText.value.length} 字` : '未填写'))
-const jdSummary = computed(() => (jd.value ? '已填写' : '未填写'))
+/** 方向 id / 简历 id：传给后端编排接口 */
+const directionId = computed(() => (route.query.directionId as string) || '')
+const resumeId = computed(() => (route.query.resumeId as string) || '')
+/** 面试方向名称：来自准备页，直接进本页时兜底 */
+const directionName = ref((route.query.direction as string) || '通用面试')
+const resumeName = ref((route.query.resume as string) || '')
+const voiceName = computed(() => {
+  const v = getVoice()
+  return VOICE_PRESETS.find(p => p.id === v)?.label || v
+})
+const resumeSummary = computed(() => resumeName.value || '未选择')
 const isSpeaking = computed(() => state.value === 'speaking')
 
 let client: OmniRealtimeClient | null = null
@@ -127,7 +136,24 @@ async function startInterview() {
 
   player?.unlock()
 
-  const instructions = buildInstructions(resumeText.value, jd.value)
+  // 向后端请求编排好的系统提示词（方向 id + 简历 id，简历正文由后端读取）
+  statusText.value = '正在编排面试题目…'
+  let instructions = ''
+  try {
+    const vo = await buildInterviewPrompt(directionId.value || 'general', resumeId.value || null)
+    if (vo && vo.instructions) {
+      instructions = vo.instructions
+      // 用后端返回的权威名称覆盖摘要
+      if (vo.directionName) directionName.value = vo.directionName
+      if (vo.resumeName !== undefined) resumeName.value = vo.resumeName
+    }
+  } catch (e) {
+    console.warn('[voiceInterview] 后端提示词编排失败，改用本地提示词兜底：', e)
+  }
+  if (!instructions) {
+    instructions = buildInstructions('', directionName.value)
+  }
+
   startedAt.value = Date.now()
   statusText.value = '正在连接…'
   state.value = 'connecting'
@@ -280,6 +306,13 @@ onBeforeUnmount(() => {
   <div class="voice-page">
     <h2 class="page-title">AI 模拟面试</h2>
 
+    <!-- 配置摘要：左上角小卡片 -->
+    <div class="config-summary">
+      <div class="summary-row">面试方向：{{ directionName }}</div>
+      <div class="summary-row">简历：{{ resumeSummary }}</div>
+      <div class="summary-row">音色：{{ voiceName }}</div>
+    </div>
+
     <div class="stage">
       <div class="avatar-wrap">
         <div
@@ -297,13 +330,10 @@ onBeforeUnmount(() => {
       <div class="timer">{{ timerText }}</div>
       <div class="status" :class="{ 'status-error': disconnected }">{{ statusText }}</div>
 
-      <div class="config-summary">
-        <div class="summary-row">简历：{{ resumeSummary }}</div>
-        <div class="summary-row">岗位 JD：{{ jdSummary }}</div>
-      </div>
-
-      <div v-if="displayTranscript" class="transcript">
-        <div class="transcript-text">{{ displayTranscript }}</div>
+      <!-- 字幕：占满计时与状态下方的全部空间 -->
+      <div class="transcript">
+        <div v-if="displayTranscript" class="transcript-text">{{ displayTranscript }}</div>
+        <div v-else class="transcript-placeholder">面试官的问题将在这里显示</div>
       </div>
     </div>
 
@@ -329,6 +359,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .voice-page {
+  position: relative;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -363,8 +394,9 @@ onBeforeUnmount(() => {
 
 .avatar-wrap {
   position: relative;
-  width: 240px;
-  height: 240px;
+  width: 260px;
+  height: 260px;
+  margin-top: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -373,8 +405,8 @@ onBeforeUnmount(() => {
 
 .pulse {
   position: absolute;
-  width: 210px;
-  height: 210px;
+  width: 230px;
+  height: 230px;
   border-radius: 50%;
   background: rgba(126, 145, 247, 0.18);
   opacity: 0;
@@ -390,8 +422,8 @@ onBeforeUnmount(() => {
 }
 
 .avatar {
-  width: 168px;
-  height: 168px;
+  width: 196px;
+  height: 196px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 16px 48px rgba(80, 70, 150, 0.16);
@@ -406,8 +438,8 @@ onBeforeUnmount(() => {
 }
 
 .robot-img {
-  width: 140px;
-  height: 140px;
+  width: 164px;
+  height: 164px;
   object-fit: contain;
 }
 
@@ -430,38 +462,53 @@ onBeforeUnmount(() => {
   color: #d0705a;
 }
 
+/* 左上角配置小卡片 */
 .config-summary {
-  margin-top: 26px;
-  width: min(460px, 100%);
-  padding: 14px 20px;
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  z-index: 2;
+  padding: 10px 14px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.7);
-  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(80, 70, 150, 0.08);
 }
 
 .summary-row {
-  font-size: 13px;
+  font-size: 12px;
   color: #6d6d99;
-  line-height: 1.9;
+  line-height: 1.8;
+  white-space: nowrap;
 }
 
+/* 字幕问题区：收窄、压低高度 */
 .transcript {
-  margin-top: 14px;
+  flex-shrink: 0;
   width: min(560px, 100%);
-  max-height: 130px;
+  height: 130px;
+  margin-top: 16px;
+  margin-bottom: 4px;
   overflow-y: auto;
-  padding: 14px 20px;
+  padding: 16px 22px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.7);
-  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+  border-radius: 16px;
+  box-shadow: 0 6px 24px rgba(80, 70, 150, 0.06);
 }
 
 .transcript-text {
-  font-size: 14px;
-  color: #444;
-  line-height: 1.7;
+  font-size: 17px;
+  color: #2d2d5e;
+  line-height: 1.8;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.transcript-placeholder {
+  font-size: 15px;
+  color: #a7a7c4;
+  line-height: 1.8;
 }
 
 .controls {

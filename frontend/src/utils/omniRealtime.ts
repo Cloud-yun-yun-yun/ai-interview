@@ -9,10 +9,12 @@
  * qwen3.8 系列实时模型必须使用业务空间专属域名 + 带 -realtime 后缀的模型名。
  */
 
+import { getVoice } from '@/utils/chatConfig'
+
 /** 实时语音模型准确名（qwen3.8 系列必须带 -realtime 后缀） */
 export const DEFAULT_OMNI_MODEL = 'qwen3.8-omni-flash-realtime'
-/** 固定音色：全程（含欢迎语与后续回答）用同一个音色，不让模型中途变化。Tina 为 qwen3.8 默认音色（当前使用的音色） */
-export const DEFAULT_VOICE = 'Tina'
+/** 默认音色常量（单一来源在 chatConfig，重导出供展示用） */
+export { DEFAULT_VOICE } from '@/utils/chatConfig'
 /** 业务空间专属 WSS 域名：WorkspaceId 来自后端 application.yaml 的 base-url */
 const WORKSPACE_ID = 'ws-snlscsj5heo4kuyy'
 const DEFAULT_WS_URL = `wss://${WORKSPACE_ID}.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime`
@@ -198,7 +200,7 @@ export class OmniRealtimeClient {
         },
         output: {
           format: { type: 'pcm', sample_rate: 24000 },
-          voice: DEFAULT_VOICE,
+          voice: getVoice(),
         },
       },
       input_audio_transcription: { model: 'qwen3-asr-flash-realtime' },
@@ -212,7 +214,7 @@ export class OmniRealtimeClient {
     const session = {
       modalities: ['text', 'audio'],
       instructions: this.instructions || '',
-      voice: DEFAULT_VOICE,
+      voice: getVoice(),
       turn_detection: null,
     }
     this.send({ type: 'session.update', session })

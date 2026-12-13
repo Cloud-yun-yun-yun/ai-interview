@@ -9,9 +9,9 @@ import {
 import { uploadResume } from '@/api/business'
 import ModelConfigDialog from '@/components/ModelConfigDialog.vue'
 import {
-  hasChatApiKey, getModelName, getProvider, getProviderPreset
+  hasChatApiKey, getModelName, getProvider, getProviderPreset, getVoice, VOICE_PRESETS
 } from '@/utils/chatConfig'
-import { DEFAULT_OMNI_MODEL, DEFAULT_VOICE } from '@/utils/omniRealtime'
+import { DEFAULT_OMNI_MODEL } from '@/utils/omniRealtime'
 
 const router = useRouter()
 
@@ -21,11 +21,13 @@ const uploading = ref(false)
 const configVisible = ref(false)
 const textModel = ref(getModelName())
 const textProviderLabel = ref(getProviderPreset(getProvider()).label)
+const voiceLabel = ref(VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice())
 const configured = ref(hasChatApiKey())
 
 function refreshConfig() {
   textModel.value = getModelName()
   textProviderLabel.value = getProviderPreset(getProvider()).label
+  voiceLabel.value = VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice()
   configured.value = hasChatApiKey()
 }
 
@@ -128,7 +130,7 @@ async function handleLogout() {
           <div class="config-item">
             <span class="config-label"><el-icon><Key /></el-icon> 音色</span>
             <span class="config-value config-locked">
-              {{ DEFAULT_VOICE }} <el-icon><Lock /></el-icon>
+              {{ voiceLabel }}
             </span>
           </div>
         </div>
@@ -163,7 +165,7 @@ async function handleLogout() {
 
     <!-- 快捷入口 -->
     <div class="quick-grid">
-      <button class="quick-card" @click="go('/backend/voice/interview/exam')">
+      <button class="quick-card" @click="go('/backend/voice/interview/prepare')">
         <span class="quick-icon voice"><el-icon><Microphone /></el-icon></span>
         <span class="quick-text">
           <strong>语音面试</strong>

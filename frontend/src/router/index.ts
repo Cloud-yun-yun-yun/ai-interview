@@ -58,6 +58,12 @@ const router = createRouter({
           meta: { title: '上传知识库', icon: 'Upload' }
         },
         {
+          path: 'voice/interview/prepare',
+          name: 'voiceInterviewPrepare',
+          component: () => import('@/views/interviewPrepare.vue'),
+          meta: { title: '面试准备', icon: 'Microphone' }
+        },
+        {
           path: 'voice/interview/exam',
           name: 'voiceInterview',
           component: () => import('@/views/voiceInterviewExam.vue'),

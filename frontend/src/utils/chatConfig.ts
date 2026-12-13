@@ -12,6 +12,21 @@ const KEY_BASE_URL = 'chat_base_url'
 const KEY_API = 'chat_api_key'
 const KEY_MODEL = 'chat_model_name'
 const KEY_VOICE_API = 'voice_api_key'
+const KEY_VOICE = 'voice_name'
+
+/** 音色预设：Qwen3.8-Omni-Flash-Realtime 支持的典型音色，默认 Tina */
+export interface VoicePreset {
+  id: string
+  label: string
+  desc: string
+}
+export const VOICE_PRESETS: VoicePreset[] = [
+  { id: 'Tina', label: '甜甜 Tina', desc: '温暖甜美，默认音色' },
+  { id: 'Cici', label: '茜茜 Cici', desc: '活泼清亮的邻家女孩' },
+  { id: 'Ryan', label: 'Ryan', desc: '沉稳有力，戏剧感男声' },
+  { id: 'Katerina', label: 'Katerina', desc: '成熟知性，富有节奏' }
+]
+export const DEFAULT_VOICE = 'Tina'
 
 /** 单个厂商预设 */
 export interface ProviderPreset {
@@ -121,4 +136,13 @@ export function setVoiceApiKey(value: string) {
 }
 export function hasVoiceApiKeyConfigured(): boolean {
   return !!(localStorage.getItem(KEY_VOICE_API) || '').trim()
+}
+
+/** 当前面试官音色：准备页可切换，未配置时为默认 Tina */
+export function getVoice(): string {
+  return localStorage.getItem(KEY_VOICE) || DEFAULT_VOICE
+}
+export function setVoice(value: string) {
+  if (value && value !== DEFAULT_VOICE) localStorage.setItem(KEY_VOICE, value)
+  else localStorage.removeItem(KEY_VOICE)
 }

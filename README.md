@@ -246,10 +246,10 @@ ai-interview/
 | # | 文件 | 来源 | 服务器存放位置 | 说明 |
 | --- | --- | --- | --- | --- |
 | 1 | `docker-compose.yml` | 项目根目录 | `/root/project/ai-interview/docker-compose.yml` | 服务编排文件 |
-| 2 | `Dockerfile` | 后端 [backend/Dockerfile](backend/Dockerfile) | 项目根目录（与 docker-compose.yml 同级） | 后端镜像基于 ubuntu:22.04，`JAVA_HOME=/opt/java`，需与 `app.jar` 放同一目录 |
+| 2 | `backend/Dockerfile` | 后端 [backend/Dockerfile](backend/Dockerfile) | `/root/project/ai-interview/backend/Dockerfile`（compose 构建上下文为 `./backend`，随 `backend/` 目录上传即可） | 后端镜像基于 ubuntu:22.04，`JAVA_HOME=/opt/java`，运行时由数据卷挂载 `app.jar` 和宿主机 `/opt/java` JDK |
 | 3 | `app.jar` | 后端打包产物（见 7.2） | 项目根目录 `/root/project/ai-interview/app.jar` | **必须命名为 `app.jar`**，数据卷挂载到容器 `/app/app.jar` |
 | 4 | `html/`（前端静态页面） | 前端构建产物 `frontend/dist/*`（见 7.2） | `/root/project/ai-interview/nginx/html/` | 挂载为 nginx 的 `/usr/share/nginx/html` |
-| 5 | `default.conf` | 仓库 [nginx/defualt.conf](nginx/defualt.conf)，**需重命名为 `default.conf`** | `/root/project/ai-interview/nginx/default.conf` | nginx 配置：静态托管 + `/api/` 反向代理到后端 |
+| 5 | `default.conf` | 仓库 [nginx/default.conf](nginx/default.conf) | `/root/project/ai-interview/nginx/default.conf` | nginx 配置：静态托管 + `/api/` 反向代理到后端 |
 | 6 | `.env` | 项目根目录 `.env` | 项目根目录 `/root/project/ai-interview/.env` | 填好自己的 `ALIYUN_APIKEY`，MinIO 密钥默认即可（见 7.4） |
 | 7 | JDK21 Linux 版安装包 | 自行下载（如 `jdk-21_linux-x64_bin.tar.gz`） | 解压到服务器 `/opt/java`，保证存在 `/opt/java/bin/java` | 挂载为容器 `/opt/java`（只读），`Dockerfile` 直接用宿主机 JDK |
 | 8 | 初始化 SQL | 后端 [backend/src/main/resources/sql/init.sql](backend/src/main/resources/sql/init.sql) | `/root/project/ai-interview/postgresql/init/init.sql` | 首次启动空数据目录时自动建表（非空目录则不会执行） |
@@ -282,11 +282,12 @@ npm run build
 ```
 /root/project/ai-interview/
 ├── docker-compose.yml
-├── Dockerfile                    # 从 backend/Dockerfile 复制
+├── backend/
+│   └── Dockerfile                # compose 构建上下文 ./backend，无需复制到根目录
 ├── .env                          # 填好 ALIYUN_APIKEY
 ├── app.jar                       # 后端打包产物（必须命名为 app.jar）
 ├── nginx/
-│   ├── default.conf              # 从 nginx/defualt.conf 复制并重命名
+│   ├── default.conf              # 从 nginx/default.conf 复制
 │   └── html/                     # 前端 npm run build 产物
 ├── postgresql/
 │   ├── init/                     # 放置 init.sql
@@ -338,6 +339,6 @@ docker compose restart ai-interview-backend
 ### 7.6 注意事项
 
 1. **MinIO 地址需改成本机 IP**：`application.yaml` 中 `minio.storage.endpoint` 默认是 `http://192.168.100.129:9000`，浏览器需要直连 MinIO 做预签名直传直读，所以必须改为**服务器宿主机实际 IP**再打包 `app.jar`（后端内部访问数据库 / Redis / MinIO 走容器服务名，无需改动）。
-2. **`nginx/defualt.conf` 请务必重命名为 `default.conf`**，与 docker-compose 挂载路径及 nginx 默认加载配置一致。
+2. **nginx 配置文件使用仓库 `nginx/default.conf`**，与 docker-compose 挂载路径及 nginx 默认加载配置一致。
 3. `postgresql/init` 只在数据目录为空时执行一次，如需重置数据库请先清空 `postgresql/data` 目录再重启容器。
 4. 前端静态文件更新后直接覆盖 `nginx/html/` 下的文件即可，nginx 会自动生效，无需重启前端容器。

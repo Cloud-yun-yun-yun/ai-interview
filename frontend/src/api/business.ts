@@ -86,6 +86,21 @@ export interface VoiceTurnVO {
     questionAudioUrl: string;
 }
 
+/** 后端编排好的面试系统提示词 */
+export interface InterviewPromptVO {
+    instructions: string;
+    directionName: string;
+    resumeName: string;
+}
+
+/** 编排面试系统提示词：只传方向 id + 简历 id，简历正文由后端读取 */
+export function buildInterviewPrompt(directionId: string, resumeId?: number | string | null) {
+    return service.post<InterviewPromptVO>('/api/interview/prompt', {
+        directionId,
+        resumeId: resumeId || null
+    }) as any
+}
+
 export interface VoiceSubmitDTO {
     sessionId: string;
     userAudioKey: string;

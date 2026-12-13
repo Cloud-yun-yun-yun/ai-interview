@@ -1,0 +1,112 @@
+package com.yun.aiinterview.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.yun.aiinterview.context.BaseContext;
+import com.yun.aiinterview.entity.Resume;
+import com.yun.aiinterview.handler.BusinessException;
+import com.yun.aiinterview.mapper.ResumeMapper;
+import com.yun.aiinterview.pojo.dto.InterviewPromptDTO;
+import com.yun.aiinterview.pojo.enums.InterviewDirection;
+import com.yun.aiinterview.pojo.vo.InterviewPromptVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 面试提示词编排服务：
+ * 1. 提示词文本通过 Spring ResourceLoader 按需加载（用到哪个读哪个）+ 懒缓存，来源由 PROMPT_LOCATION 前缀决定。
+ * 2. 按前端传来的方向 id + 简历 id 编排系统提示词：通用规则 + 方向考察大纲 + 简历正文。
+ * 简历正文由后端按 id 从库里读取并校验归属，前端不传简历原文。
+ */
+@Service
+@Slf4j
+public class InterviewPromptService {
+
+    /** 资源位置前缀：改这里即可切换来源（classpath:jar 内 / file:外部目录热更新） */
+    private static final String PROMPT_LOCATION = "classpath:prompts/";
+    private final ResumeMapper resumeMapper;
+    private final ResourceLoader resourceLoader;
+
+    /** 懒缓存：只有第一次用到某个提示词时才从 resource 读取，之后命中内存。Optional.empty 代表读取失败不重复尝试 */
+    private final Map<String, Optional<String>> promptCache = new ConcurrentHashMap<>();
+
+    public InterviewPromptService(ResumeMapper resumeMapper, ResourceLoader resourceLoader) {
+        this.resumeMapper = resumeMapper;
+        this.resourceLoader = resourceLoader;
+    }
+
+    /**
+     * 按需加载单个提示词文件：先查缓存，未命中才用 ResourceLoader 读文件，读到后缓存。
+     * 这样启动时不做全量 IO，运行时也不会每场面试重复读磁盘。
+     */
+    private String prompt(String name) {
+        Optional<String> cached = promptCache.get(name);
+        if (cached != null) {
+            return cached.orElse("");
+        }
+        Optional<String> loaded = loadPrompt(name);
+        promptCache.put(name, loaded);
+        return loaded.orElse("");
+    }
+
+    private Optional<String> loadPrompt(String name) {
+        try {
+            Resource resource = resourceLoader.getResource(PROMPT_LOCATION + name + ".txt");
+            try (InputStream in = resource.getInputStream()) {
+                String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
+                log.info("面试提示词按需加载：{}", name);
+                return Optional.of(text);
+            }
+        } catch (Exception e) {
+            log.warn("面试提示词加载失败：{}，将使用空文本兜底", name, e);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 编排系统提示词。
+     *
+     * @return 完整 instructions，供前端作为全模态模型的 system prompt
+     */
+    public InterviewPromptVO buildInstructions(InterviewPromptDTO dto) {
+        InterviewDirection direction = InterviewDirection.fromId(dto.getDirectionId());
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(prompt("common")).append("\n\n");
+
+        String outline = prompt(direction.getId());
+        if (outline.isBlank()) {
+            outline = prompt("general");
+        }
+        sb.append(outline);
+
+        String resumeName = "";
+        Long resumeId = dto.getResumeId();
+        if (resumeId != null) {
+            Long userId = BaseContext.getCurrentId();
+            Resume resume = resumeMapper.selectOne(
+                    new LambdaQueryWrapper<Resume>()
+                            .eq(Resume::getId, resumeId)
+                            .eq(Resume::getUserId, userId));
+            if (resume == null) {
+                throw new BusinessException(HttpStatus.NOT_FOUND, "简历不存在或无权访问：" + resumeId);
+            }
+            resumeName = resume.getName() == null ? "" : resume.getName();
+            String content = resume.getContent();
+            if (content != null && !content.isBlank()) {
+                sb.append("\n\n【候选人简历（仅供你参考，切勿朗读或复述）】\n")
+                  .append(content.trim());
+            }
+        }
+
+        return new InterviewPromptVO(sb.toString(), direction.getLabel(), resumeName);
+    }
+}

@@ -13,9 +13,10 @@ import {
 import {
   PROVIDER_PRESETS, getProvider, setProvider,
   getBaseUrl, setBaseUrl, getApiKey, setApiKey, getModelName, setModelName,
-  getDefaultModel, getVoiceApiKey, setVoiceApiKey, hasVoiceApiKeyConfigured
+  getVoiceApiKey, setVoiceApiKey, hasVoiceApiKeyConfigured,
+  getVoice, VOICE_PRESETS
 } from '@/utils/chatConfig'
-import { DEFAULT_OMNI_MODEL, DEFAULT_VOICE } from '@/utils/omniRealtime'
+import { DEFAULT_OMNI_MODEL } from '@/utils/omniRealtime'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
@@ -27,6 +28,7 @@ const apiKey = ref(getApiKey())
 const modelName = ref(getModelName())
 const voiceKey = ref(getVoiceApiKey())
 const voiceConfigured = ref(hasVoiceApiKeyConfigured())
+const voiceLabel = ref(VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice())
 
 /** 当前厂商预设 */
 const preset = () => PROVIDER_PRESETS.find(p => p.id === provider.value) || PROVIDER_PRESETS[0]
@@ -47,6 +49,7 @@ watch(() => props.modelValue, (open) => {
   modelName.value = getModelName()
   voiceKey.value = getVoiceApiKey()
   voiceConfigured.value = hasVoiceApiKeyConfigured()
+  voiceLabel.value = VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice()
 })
 
 function close() {
@@ -160,7 +163,7 @@ function save() {
         </div>
         <div class="readonly-item">
           <span class="readonly-label"><el-icon><Lock /></el-icon> 音色</span>
-          <span class="readonly-value">{{ DEFAULT_VOICE }}</span>
+          <span class="readonly-value">{{ voiceLabel }}</span>
         </div>
       </div>
 

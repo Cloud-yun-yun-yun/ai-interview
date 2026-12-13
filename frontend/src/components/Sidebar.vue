@@ -7,7 +7,7 @@ const router = useRouter()
 
 const menus = [
   { path: '/backend/dashboard', title: '工作台', icon: DataBoard },
-  { path: '/backend/voice/interview/exam', title: '语音面试', icon: Microphone },
+  { path: '/backend/voice/interview/prepare', title: '语音面试', icon: Microphone },
   { path: '/backend/kbChat', title: '知识库对话', icon: ChatDotRound },
   { path: '/backend/knowledgeBase', title: '知识库管理', icon: Reading },
   { path: '/backend/record', title: '面试记录', icon: List }
