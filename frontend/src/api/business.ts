@@ -84,11 +84,20 @@ export interface InterviewPromptVO {
     resumeName: string;
 }
 
-/** 编排面试系统提示词：只传方向 id + 简历 id，简历正文由后端读取 */
+/** 编排面试系统提示词：只传方向 id + 简历 id，简历正文与历史记忆由后端读取拼接 */
 export function buildInterviewPrompt(directionId: string, resumeId?: number | string | null) {
     return service.post<InterviewPromptVO>('/api/interview/prompt', {
         directionId,
         resumeId: resumeId || null
+    }) as any
+}
+
+/** 面试结束上报 AI 历史提问（持久化到面试记忆表） */
+export function saveInterviewMemory(sessionId: string, directionId: string, messages: string[]) {
+    return service.post<number>('/api/interview/memory/save', {
+        sessionId,
+        directionId,
+        messages
     }) as any
 }
 

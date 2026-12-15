@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,13 +35,16 @@ public class InterviewPromptService {
     private static final String PROMPT_LOCATION = "classpath:prompts/";
     private final ResumeMapper resumeMapper;
     private final ResourceLoader resourceLoader;
+    private final InterviewMemoryService interviewMemoryService;
 
     /** 懒缓存：只有第一次用到某个提示词时才从 resource 读取，之后命中内存。Optional.empty 代表读取失败不重复尝试 */
     private final Map<String, Optional<String>> promptCache = new ConcurrentHashMap<>();
 
-    public InterviewPromptService(ResumeMapper resumeMapper, ResourceLoader resourceLoader) {
+    public InterviewPromptService(ResumeMapper resumeMapper, ResourceLoader resourceLoader,
+                                  InterviewMemoryService interviewMemoryService) {
         this.resumeMapper = resumeMapper;
         this.resourceLoader = resourceLoader;
+        this.interviewMemoryService = interviewMemoryService;
     }
 
     /**
@@ -105,6 +109,23 @@ public class InterviewPromptService {
                 sb.append("\n\n【候选人简历（仅供你参考，切勿朗读或复述）】\n")
                   .append(content.trim());
             }
+        }
+
+        // 历史面试记忆：查当前用户同方向下 AI 问过的完整问题，拼进提示词，避免重复提问、引导渐进深入。
+        // 读取失败不应影响面试正常开始，故整体 try-catch 兜底。
+        try {
+            List<String> history = interviewMemoryService.findRecent(direction.getId());
+            if (!history.isEmpty()) {
+                String memoryGuide = prompt("memory");
+                if (!memoryGuide.isBlank()) {
+                    sb.append("\n\n").append(memoryGuide);
+                }
+                for (int i = 0; i < history.size(); i++) {
+                    sb.append('\n').append(i + 1).append(". ").append(history.get(i));
+                }
+            }
+        } catch (Exception e) {
+            log.warn("拼接历史面试记忆失败，本次面试将不带记忆：{}", e.getMessage());
         }
 
         return new InterviewPromptVO(sb.toString(), direction.getLabel(), resumeName);

@@ -21,6 +21,7 @@ CREATE SEQUENCE IF NOT EXISTS knowledge_bases_id_seq;
 CREATE SEQUENCE IF NOT EXISTS resume_id_seq;
 CREATE SEQUENCE IF NOT EXISTS user_id_seq;
 CREATE SEQUENCE IF NOT EXISTS voice_interview_session_id_seq;
+CREATE SEQUENCE IF NOT EXISTS interview_memory_id_seq;
 
 -- ===================== 3. 建表 =====================
 
@@ -144,6 +145,23 @@ COMMENT ON COLUMN "voice_interview_session"."session_status" IS '会话状态：
 COMMENT ON COLUMN "voice_interview_session"."duration_seconds" IS '面试时长（秒）';
 COMMENT ON TABLE "voice_interview_session" IS '语音面试会话';
 
+-- ===================== 面试记忆（AI 历史提问，按 user + direction 复用） =====================
+DROP TABLE IF EXISTS "interview_memory";
+CREATE TABLE "interview_memory" (
+  "id" int8 NOT NULL DEFAULT nextval('interview_memory_id_seq'::regclass),
+  "user_id" int8 NOT NULL,
+  "session_id" varchar(64) COLLATE "pg_catalog"."default" NOT NULL,
+  "direction_id" varchar(32) COLLATE "pg_catalog"."default" NOT NULL,
+  "content" text COLLATE "pg_catalog"."default" NOT NULL,
+  "create_time" timestamp(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON COLUMN "interview_memory"."user_id" IS '归属用户（记忆按用户隔离）';
+COMMENT ON COLUMN "interview_memory"."session_id" IS '来源面试会话 id';
+COMMENT ON COLUMN "interview_memory"."direction_id" IS '面试方向 id：同方向内复用历史提问';
+COMMENT ON COLUMN "interview_memory"."content" IS 'AI 面试官问过的完整问题文本';
+COMMENT ON COLUMN "interview_memory"."create_time" IS '该问题产生时间';
+COMMENT ON TABLE "interview_memory" IS '面试记忆：AI 历史提问，编排提示词时按用户+方向注入';
+
 -- ===================== 4. 约束 / 索引 =====================
 
 -- knowledge_bases
@@ -170,7 +188,7 @@ ALTER TABLE "vector_qa" ADD CONSTRAINT "vector_qa_pkey" PRIMARY KEY ("id");
 
 -- rag_chat_session
 CREATE INDEX "idx_rag_session_user" ON "rag_chat_session" USING btree (
-  "user_id" COLLATE "pg_catalog"."default" "pg_catalog"."int8_ops" ASC NULLS LAST,
+  "user_id" "pg_catalog"."int8_ops" ASC NULLS LAST,
   "update_time" DESC NULLS LAST
 );
 ALTER TABLE "rag_chat_session" ADD CONSTRAINT "rag_chat_session_pkey" PRIMARY KEY ("session_id");
@@ -178,7 +196,7 @@ ALTER TABLE "rag_chat_session" ADD CONSTRAINT "rag_chat_session_pkey" PRIMARY KE
 -- rag_chat_message
 CREATE INDEX "idx_rag_message_session" ON "rag_chat_message" USING btree (
   "session_id" COLLATE "pg_catalog"."default" "pg_catalog"."text_ops" ASC NULLS LAST,
-  "id" COLLATE "pg_catalog"."default" "pg_catalog"."int8_ops" ASC NULLS LAST
+  "id" "pg_catalog"."int8_ops" ASC NULLS LAST
 );
 ALTER TABLE "rag_chat_message" ADD CONSTRAINT "rag_chat_message_pkey" PRIMARY KEY ("id");
 
@@ -187,7 +205,15 @@ CREATE UNIQUE INDEX "uk_voice_session_id" ON "voice_interview_session" USING btr
   "session_id" COLLATE "pg_catalog"."default" "pg_catalog"."text_ops" ASC NULLS LAST
 );
 CREATE INDEX "idx_voice_session_user" ON "voice_interview_session" USING btree (
-  "user_id" COLLATE "pg_catalog"."default" "pg_catalog"."int8_ops" ASC NULLS LAST,
+  "user_id" "pg_catalog"."int8_ops" ASC NULLS LAST,
   "create_time" DESC NULLS LAST
 );
 ALTER TABLE "voice_interview_session" ADD CONSTRAINT "voice_interview_session_pkey" PRIMARY KEY ("id");
+
+-- interview_memory（按 user+direction+时间倒序查历史）
+CREATE INDEX "idx_memory_user_direction" ON "interview_memory" USING btree (
+  "user_id" "pg_catalog"."int8_ops" ASC NULLS LAST,
+  "direction_id" COLLATE "pg_catalog"."default" "pg_catalog"."text_ops" ASC NULLS LAST,
+  "create_time" DESC NULLS LAST
+);
+ALTER TABLE "interview_memory" ADD CONSTRAINT "interview_memory_pkey" PRIMARY KEY ("id");

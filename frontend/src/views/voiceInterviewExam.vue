@@ -6,7 +6,7 @@ import { ElMessage } from 'element-plus'
 import robotFace from '@/assets/robot_face.png'
 import { getVoiceApiKey, getVoice, VOICE_PRESETS } from '@/utils/chatConfig'
 import { OmniRealtimeClient, buildInstructions } from '@/utils/omniRealtime'
-import { buildInterviewPrompt, finishVoiceSession } from '@/api/business'
+import { buildInterviewPrompt, finishVoiceSession, saveInterviewMemory } from '@/api/business'
 import { createRecorder, sendPcmInChunks, PcmPlayer } from '@/utils/audio'
 import type { RecorderHandlers } from '@/utils/audio'
 
@@ -19,6 +19,10 @@ const state = ref('idle')
 const statusText = ref('准备就绪，点击下方电话按钮开始面试')
 const timerText = ref('00:00:00')
 const transcript = ref('')
+/** 当前这一轮 AI 回复的累积文本（流式 delta 逐字追加，回复结束时收成一条） */
+let currentMessage = ''
+/** 本场面试收集到的 AI 完整问题（内存表），结束时一次性上报后端持久化 */
+const aiMessages: string[] = []
 const micOn = ref(false)
 const interviewStarted = ref(false)
 const disconnected = ref(false)
@@ -118,6 +122,7 @@ function resetInterview(reason?: string) {
   state.value = 'idle'
   interviewStarted.value = false
   transcript.value = ''
+  currentMessage = ''
   statusText.value = '连接已断开，请点击绿色按钮重新开始面试'
   ElMessage.warning(reason || '面试已中断，请重新开始')
   console.warn('[voiceInterview] WebSocket 断开：' + (reason || '未知原因'))
@@ -172,13 +177,20 @@ async function startInterview() {
     onStatus: (text) => { statusText.value = text },
     onText: (delta) => {
       transcript.value += delta
+      currentMessage += delta
       if (replyWatchdog) { clearTimeout(replyWatchdog); replyWatchdog = null }
     },
     onAudio: (delta) => {
       player?.push(delta)
       if (replyWatchdog) { clearTimeout(replyWatchdog); replyWatchdog = null }
     },
-    onAudioDone: () => player?.finish(),
+    onAudioDone: () => {
+      player?.finish()
+      // 一条完整 AI 回复说完：清洗后收进内存表，供面试结束持久化
+      const question = cleanTranscript(currentMessage)
+      currentMessage = ''
+      if (question) aiMessages.push(question)
+    },
     onError: (message) => resetInterview(message),
   })
   client.connect(apiKey, instructions)
@@ -251,13 +263,23 @@ const recorderHandlers: RecorderHandlers = {
   },
 }
 
-/** 向后端上报面试结束（记时长）；用 flag 防止重复上报 */
+/** 向后端上报面试结束（记时长 + 持久化 AI 历史提问）；用 flag 防止重复上报 */
 let finishReported = false
 function reportFinish() {
   if (finishReported || !sessionId.value) return
   finishReported = true
   const seconds = startedAt.value ? Math.floor((Date.now() - startedAt.value) / 1000) : 0
   finishVoiceSession(sessionId.value, seconds).catch(e => console.warn('上报面试结束失败：', e))
+
+  // 把本场收集的 AI 完整问题落库，作为下次同方向面试的历史记忆
+  // 若本轮末尾还有未收口的文本，先补收
+  const tail = cleanTranscript(currentMessage)
+  currentMessage = ''
+  if (tail) aiMessages.push(tail)
+  if (aiMessages.length) {
+    saveInterviewMemory(sessionId.value, directionId.value || 'general', [...aiMessages])
+      .catch(e => console.warn('上报面试记忆失败：', e))
+  }
 }
 
 /** 点击红色 X：结束面试并退出 */
