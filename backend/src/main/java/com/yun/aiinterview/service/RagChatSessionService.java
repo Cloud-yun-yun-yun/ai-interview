@@ -2,7 +2,7 @@ package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.yun.aiinterview.context.BaseContext;
+import com.yun.aiinterview.utils.SecurityUtil;
 import com.yun.aiinterview.entity.KnowledgeBase;
 import com.yun.aiinterview.entity.RagChatMessage;
 import com.yun.aiinterview.entity.RagChatSession;
@@ -47,7 +47,7 @@ public class RagChatSessionService extends ServiceImpl<RagChatSessionMapper, Rag
     public RagChatSessionVO createSession(Long kbId, String sessionName) {
         String title = (sessionName == null || sessionName.isBlank()) ? "新对话" : sessionName;
         RagChatSession session = RagChatSession.builder()
-                .userId(BaseContext.getCurrentId())
+                .userId(SecurityUtil.getCurrentUserId())
                 .kbId(kbId)
                 .sessionName(title)
                 .createTime(LocalDateTime.now())
@@ -61,7 +61,7 @@ public class RagChatSessionService extends ServiceImpl<RagChatSessionMapper, Rag
     /** 会话列表（按最后消息时间倒序） */
     public List<RagChatSessionVO> listSessions() {
         return lambdaQuery()
-                .eq(RagChatSession::getUserId, BaseContext.getCurrentId())
+                .eq(RagChatSession::getUserId, SecurityUtil.getCurrentUserId())
                 .orderByDesc(RagChatSession::getUpdateTime)
                 .list()
                 .stream()
@@ -152,7 +152,7 @@ public class RagChatSessionService extends ServiceImpl<RagChatSessionMapper, Rag
     /** 校验会话归属，越权直接 404 */
     public RagChatSession getSession(String sessionId) {
         RagChatSession session = getById(sessionId);
-        if (session == null || !session.getUserId().equals(BaseContext.getCurrentId())) {
+        if (session == null || !session.getUserId().equals(SecurityUtil.getCurrentUserId())) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "会话不存在");
         }
         return session;

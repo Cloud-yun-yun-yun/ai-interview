@@ -1,7 +1,7 @@
 package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.yun.aiinterview.context.BaseContext;
+import com.yun.aiinterview.utils.SecurityUtil;
 import com.yun.aiinterview.entity.Resume;
 import com.yun.aiinterview.entity.VoiceInterviewSession;
 import com.yun.aiinterview.handler.BusinessException;
@@ -33,7 +33,7 @@ public class VoiceInterviewSessionService {
 
     /** 开始面试：登记一条会话，返回 sessionId */
     public String create(String directionId, Long resumeId) {
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         InterviewDirection direction = InterviewDirection.fromId(directionId);
 
         String resumeName = "";
@@ -68,7 +68,7 @@ public class VoiceInterviewSessionService {
 
     /** 当前用户的会话列表（按创建时间倒序） */
     public List<VoiceSessionVO> list() {
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         return sessionMapper.selectList(
                         new LambdaQueryWrapper<VoiceInterviewSession>()
                                 .eq(VoiceInterviewSession::getUserId, userId)
@@ -80,7 +80,7 @@ public class VoiceInterviewSessionService {
 
     /** 结束面试：标记 FINISHED 并记录时长（秒） */
     public void finish(String sessionId, Integer durationSeconds) {
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         VoiceInterviewSession session = findOwned(sessionId, userId);
         session.setSessionStatus(VoiceInterviewSession.STATUS_FINISHED);
         session.setDurationSeconds(durationSeconds == null ? 0 : Math.max(0, durationSeconds));
@@ -90,14 +90,14 @@ public class VoiceInterviewSessionService {
 
     /** 删除会话 */
     public void delete(String sessionId) {
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         VoiceInterviewSession session = findOwned(sessionId, userId);
         sessionMapper.deleteById(session.getId());
     }
 
     /** 首页统计：总次数 + 近七次次数 */
     public InterviewStatsVO stats() {
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         Long total = sessionMapper.selectCount(
                 new LambdaQueryWrapper<VoiceInterviewSession>()
                         .eq(VoiceInterviewSession::getUserId, userId));

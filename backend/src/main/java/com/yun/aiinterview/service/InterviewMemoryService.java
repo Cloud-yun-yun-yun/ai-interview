@@ -1,7 +1,7 @@
 package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.yun.aiinterview.context.BaseContext;
+import com.yun.aiinterview.utils.SecurityUtil;
 import com.yun.aiinterview.entity.InterviewMemory;
 import com.yun.aiinterview.entity.VoiceInterviewSession;
 import com.yun.aiinterview.handler.BusinessException;
@@ -39,7 +39,7 @@ public class InterviewMemoryService {
         if (dto == null || dto.getMessages() == null || dto.getMessages().isEmpty()) {
             return 0;
         }
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         // 校验会话归属，防止把记忆写到他人名下
         VoiceInterviewSession session = sessionMapper.selectOne(
                 new LambdaQueryWrapper<VoiceInterviewSession>()
@@ -79,7 +79,7 @@ public class InterviewMemoryService {
      * 结果用于拼进提示词，时间正序让模型看到由旧到新的提问脉络。
      */
     public List<String> findRecent(String directionId) {
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         List<InterviewMemory> rows = memoryMapper.selectList(
                 new LambdaQueryWrapper<InterviewMemory>()
                         .eq(InterviewMemory::getUserId, userId)

@@ -3,7 +3,7 @@ package com.yun.aiinterview.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
-import com.yun.aiinterview.context.BaseContext;
+import com.yun.aiinterview.utils.SecurityUtil;
 import com.yun.aiinterview.entity.KnowledgeBase;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.KnowledgeBaseMapper;
@@ -91,7 +91,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         KnowledgeBase kb = new KnowledgeBase();
         kb.setFileHash(fileHash);
         kb.setName(stemOf(originalFilename));
-        kb.setUserId(BaseContext.getCurrentId());
+        kb.setUserId(SecurityUtil.getCurrentUserId());
         kb.setOriginalFilename(originalFilename);
         kb.setFileSize(file.getSize());
         kb.setContentType(file.getContentType());
@@ -182,7 +182,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
     /** 查询知识库列表（按上传时间倒序） */
     public List<KnowledgeBaseVO> listKnowledgeBases() {
-        Long userId = BaseContext.getCurrentId();
+        Long userId = SecurityUtil.getCurrentUserId();
         List<KnowledgeBase> list = lambdaQuery()
                 .eq(KnowledgeBase::getUserId, userId)
                 .orderByDesc(KnowledgeBase::getUploadedAt)

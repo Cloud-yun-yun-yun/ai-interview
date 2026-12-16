@@ -1,7 +1,7 @@
 package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.yun.aiinterview.context.BaseContext;
+import com.yun.aiinterview.utils.SecurityUtil;
 import com.yun.aiinterview.entity.Resume;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.ResumeMapper;
@@ -95,7 +95,7 @@ public class InterviewPromptService {
         String resumeName = "";
         Long resumeId = dto.getResumeId();
         if (resumeId != null) {
-            Long userId = BaseContext.getCurrentId();
+            Long userId = SecurityUtil.getCurrentUserId();
             Resume resume = resumeMapper.selectOne(
                     new LambdaQueryWrapper<Resume>()
                             .eq(Resume::getId, resumeId)
