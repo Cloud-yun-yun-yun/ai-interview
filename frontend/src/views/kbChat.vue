@@ -2,12 +2,12 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  User, Promotion, Clock, Plus, ChatDotRound, Reading, Document, Search
+  User, Promotion, Clock, Plus, ChatDotRound, Reading, Document, Search, Delete
 } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getRagSessions, createRagSession, getRagSessionMessages, saveRagMessage,
-  getKnowledgeBaseList,
+  deleteRagSession, getKnowledgeBaseList,
   type RagChatSessionVO, type KnowledgeBaseVO
 } from '@/api/business'
 import { askAi } from '@/utils/aiChat'
@@ -40,6 +40,32 @@ async function loadSessions() {
 function selectSession(sessionId: string) {
   if (sessionId === activeSessionId.value) return
   router.push({ path: '/backend/kbChat', query: { sessionId } })
+}
+
+/** 删除某条记忆会话：删除后刷新列表；若删除的是当前会话则回到欢迎态 */
+async function deleteMemory(m: RagChatSessionVO) {
+  try {
+    await ElMessageBox.confirm(`确定删除记忆「${m.sessionName}」吗？删除后不可恢复。`, '确认删除', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+  } catch (e: any) {
+    if (e === 'cancel' || e?.message === 'cancel' || e?.toString?.() === 'cancel') return
+    ElMessage.error('删除失败')
+    return
+  }
+  try {
+    await deleteRagSession(m.sessionId)
+    ElMessage.success('删除成功')
+    await loadSessions()
+    if (activeSessionId.value === m.sessionId) {
+      router.push({ path: '/backend/kbChat' })
+    }
+  } catch (e) {
+    console.error('删除记忆失败', e)
+    ElMessage.error('删除失败')
+  }
 }
 
 /** 新建对话：清空 URL 的 sessionId，回到欢迎态；首次发言时再真正建会话 */
@@ -240,7 +266,12 @@ async function handleSubmit() {
           <span class="memory-icon"><el-icon><ChatDotRound /></el-icon></span>
           <div class="memory-info">
             <span class="memory-title">{{ m.sessionName }}</span>
-            <small class="memory-time">{{ formatTime(m.updateTime) }}</small>
+            <div class="memory-meta">
+              <small class="memory-time">{{ formatTime(m.updateTime) }}</small>
+              <button class="memory-delete" title="删除" @click.stop="deleteMemory(m)">
+                <el-icon><Delete /></el-icon>
+              </button>
+            </div>
           </div>
         </div>
         <div v-if="sessions.length === 0" class="empty-hint">暂无记忆，开始对话吧</div>
@@ -452,6 +483,35 @@ async function handleSubmit() {
 .kb-count {
   font-size: 11px;
   color: #9ca3af;
+}
+
+.memory-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.memory-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #c0c4cc;
+  font-size: 13px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.memory-delete:hover {
+  color: #f56c6c;
+  background-color: #fef0f0;
 }
 
 .empty-hint {

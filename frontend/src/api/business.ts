@@ -173,11 +173,6 @@ export function saveRagMessage(sessionId: string, role: 'user' | 'assistant', co
     return service.post<void>(`/api/rag/sessions/${sessionId}/messages`, { role, content }) as any
 }
 
-/** 切换会话关联的知识库 */
-export function updateRagSessionKb(sessionId: string, kbId: number | null) {
-    return service.put<void>(`/api/rag/sessions/${sessionId}/kb`, null, { params: { kbId } }) as any
-}
-
 /** 删除会话 */
 export function deleteRagSession(sessionId: string) {
     return service.delete<void>(`/api/rag/sessions/${sessionId}`) as any

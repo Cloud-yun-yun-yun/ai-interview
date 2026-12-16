@@ -49,13 +49,6 @@ public class RagChatController {
         return Result.success();
     }
 
-    @PutMapping("/sessions/{sessionId}/kb")
-    public Result<Void> updateSessionKb(@PathVariable String sessionId,
-                                        @RequestParam(required = false) Long kbId) {
-        sessionService.updateSessionKb(sessionId, kbId);
-        return Result.success();
-    }
-
     @DeleteMapping("/sessions/{sessionId}")
     public Result<Void> deleteSession(@PathVariable String sessionId) {
         sessionService.deleteSession(sessionId);
