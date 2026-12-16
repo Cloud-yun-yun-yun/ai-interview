@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   UploadFilled, Key, DataAnalysis, ArrowRight, Reading,
-  DocumentAdd, ChatDotRound, Cpu, SwitchButton, Microphone, Edit, Lock
+  DocumentAdd, ChatDotRound, Cpu, SwitchButton, Microphone, Edit, Lock, FolderOpened
 } from '@element-plus/icons-vue'
 import { uploadResume, getInterviewStats } from '@/api/business'
 import ModelConfigDialog from '@/components/ModelConfigDialog.vue'
@@ -199,6 +199,14 @@ async function handleLogout() {
         <span class="quick-text">
           <strong>知识库对话</strong>
           <small>选择知识库，与文档内容对话</small>
+        </span>
+        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+      </button>
+      <button class="quick-card" @click="go('/backend/knowledgeBase')">
+        <span class="quick-icon"><el-icon><FolderOpened /></el-icon></span>
+        <span class="quick-text">
+          <strong>知识库管理</strong>
+          <small>管理文档与向量化状态</small>
         </span>
         <el-icon class="quick-arrow"><ArrowRight /></el-icon>
       </button>

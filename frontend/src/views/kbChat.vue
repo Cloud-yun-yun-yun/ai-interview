@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  User, Promotion, Clock, Plus, ChatDotRound, Reading, Document, Search, Delete
+  User, Promotion, Clock, Plus, ChatDotRound, Reading, Document, Search, Delete, ArrowRight
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -326,6 +326,11 @@ async function handleSubmit() {
     <aside class="side-panel kb-panel">
       <div class="panel-header">
         <span class="panel-title"><el-icon><Reading /></el-icon> 可选知识库</span>
+        <el-tooltip content="管理你的知识库" placement="top">
+          <button class="panel-add" @click="router.push('/backend/knowledgeBase')">
+            <el-icon><ArrowRight /></el-icon>
+          </button>
+        </el-tooltip>
       </div>
       <div class="kb-search">
         <el-input v-model="kbSearch" size="small" placeholder="搜索知识库" :prefix-icon="Search" clearable />

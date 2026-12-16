@@ -1,14 +1,15 @@
-import service from '@/utils/request'
+import service, { type SilentConfig } from '@/utils/request'
 
 // ==================== 简历（轻量化：上传 / 列表 / 删除） ====================
 
-export function uploadResume(file: File) {
+export function uploadResume(file: File, config?: SilentConfig) {
     const formData = new FormData()
     formData.append('file', file)
     return service.post('/api/resume/upload', formData, {
         headers: {
             'Content-Type': 'multipart/form-data'
-        }
+        },
+        ...config
     })
 }
 
@@ -32,13 +33,14 @@ export function deleteResume(resumeId: number) {
 
 // ==================== 知识库（上传 / 列表 / 删除） ====================
 
-export function uploadKnowledgeBase(file: File) {
+export function uploadKnowledgeBase(file: File, config?: SilentConfig) {
     const formData = new FormData()
     formData.append('file', file)
     return service.post('/api/kbs/upload', formData, {
         headers: {
             'Content-Type': 'multipart/form-data'
-        }
+        },
+        ...config
     })
 }
 
