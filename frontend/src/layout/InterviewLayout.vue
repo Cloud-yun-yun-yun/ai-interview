@@ -1,20 +1,43 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Expand, Fold, House } from '@element-plus/icons-vue'
 import Sidebar from "../components/Sidebar.vue";
 
 const router = useRouter()
 const collapsed = ref(true)
+
+/* 全屏状态：既调浏览器原生全屏，又让应用窗口（默认 75%/85%）撑满整个屏幕 */
+const isFullscreen = ref(false)
+
+const toggleFullscreen = async () => {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen()
+    } else {
+      await document.documentElement.requestFullscreen()
+    }
+  } catch {
+    // 浏览器不支持或被拒绝时，退化为仅把应用窗口撑满
+    isFullscreen.value = !isFullscreen.value
+  }
+}
+
+/* Esc 退出原生全屏时同步状态，窗口同时缩回 75%/85% */
+const onFullscreenChange = () => {
+  isFullscreen.value = !!document.fullscreenElement
+}
+onMounted(() => document.addEventListener('fullscreenchange', onFullscreenChange))
+onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscreenChange))
 </script>
 <template>
   <!-- 新增一个全屏的外层背景 -->
   <div class="app-wrapper">
     <!-- 这里是你的主应用窗口 -->
-    <div class="common-layout">
+    <div class="common-layout" :class="{ 'is-fullscreen': isFullscreen }">
       <el-container>
         <el-aside class="aside-layout" :class="{ collapsed }">
-          <Sidebar/>
+          <Sidebar :is-fullscreen="isFullscreen" @toggle-fullscreen="toggleFullscreen"/>
         </el-aside>
         <el-container class="main-layout">
           <el-main class="main-content">
@@ -69,6 +92,17 @@ const collapsed = ref(true)
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
   overflow: hidden; /* 关键：保护圆角，禁止溢出 */
   display: flex;
+  transition: width 0.3s ease, height 0.3s ease, border-radius 0.3s ease;
+}
+
+/* 全屏展开：窗口从 75%/85% 撑满整个屏幕 */
+.common-layout.is-fullscreen {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* 3. 左侧菜单 */

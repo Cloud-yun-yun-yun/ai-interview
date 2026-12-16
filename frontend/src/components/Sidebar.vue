@@ -1,7 +1,18 @@
 <script setup lang="ts">
-import { DataBoard, List, Reading, ChatDotRound, Microphone, Document } from "@element-plus/icons-vue";
-
+import {
+  DataBoard, List, Reading, ChatDotRound, Microphone, Document,
+  FullScreen, Moon, Sunny
+} from "@element-plus/icons-vue";
 import { useRouter } from 'vue-router'
+import { isDark, toggleDark } from '@/utils/theme'
+
+defineProps<{
+  isFullscreen: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'toggle-fullscreen'): void
+}>()
 
 const router = useRouter()
 
@@ -17,6 +28,10 @@ const menus = [
 const handleMenuClick = (path: string) => {
   router.push(path)
 }
+
+/* 全屏切换：由父组件 InterviewLayout 统一管理状态，这里只负责发送事件 */
+/* 黑夜/白天模式：状态与初始化统一收敛到 utils/theme.ts（main.ts 导入即生效），
+   这里只消费 isDark 并调用 toggleDark，保证登录页等无侧栏页面也应用同一主题。 */
 </script>
 
 <template>
@@ -37,10 +52,8 @@ const handleMenuClick = (path: string) => {
     <el-scrollbar>
       <el-menu
           class="my-menu"
-          background-color="#fff"
           active-text-color="#626aef"
           :default-active="$route.path"
-          text-color="#303133"
       >
         <el-menu-item
             v-for="item in menus"
@@ -55,6 +68,19 @@ const handleMenuClick = (path: string) => {
         </el-menu-item>
       </el-menu>
     </el-scrollbar>
+
+    <div class="sidebar-footer">
+      <el-tooltip :content="isFullscreen ? '退出全屏' : '全屏'" placement="top">
+        <el-button link class="side-icon-btn" @click="emit('toggle-fullscreen')">
+          <el-icon><FullScreen /></el-icon>
+        </el-button>
+      </el-tooltip>
+      <el-tooltip :content="isDark ? '切换白天模式' : '切换黑夜模式'" placement="top">
+        <el-button link class="side-icon-btn" @click="toggleDark">
+          <el-icon><Sunny v-if="!isDark" /><Moon v-else /></el-icon>
+        </el-button>
+      </el-tooltip>
+    </div>
   </el-aside>
 </template>
 
@@ -116,4 +142,26 @@ const handleMenuClick = (path: string) => {
 .my-menu :deep(.el-menu-item:hover) {
   background-color: #f5f7fa;
 }
+
+/* 底部操作栏：全屏 + 黑夜/白天切换（从姊妹项目 .logout-wrap 样式同步） */
+.sidebar-footer {
+  padding: 14px 16px;
+  border-top: 1px solid #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  flex-shrink: 0;
+}
+
+.side-icon-btn {
+  font-size: 18px;
+  color: #606266;
+}
+
+.side-icon-btn:hover {
+  color: #626aef;
+}
+
+/* 黑夜模式的全部配色统一收敛到全局 styles/dark.css（含侧栏），此处不再重复定义 */
 </style>
