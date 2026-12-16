@@ -2,8 +2,6 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Expand, Fold, House } from '@element-plus/icons-vue'
-
-import AppMain from "../components/AppMain.vue";
 import Sidebar from "../components/Sidebar.vue";
 
 const router = useRouter()
@@ -20,7 +18,7 @@ const collapsed = ref(true)
         </el-aside>
         <el-container class="main-layout">
           <el-main class="main-content">
-            <AppMain/>
+            <router-view></router-view>
           </el-main>
         </el-container>
       </el-container>
