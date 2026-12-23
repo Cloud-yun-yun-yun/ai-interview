@@ -188,7 +188,7 @@ async function handleSubmit() {
     return
   }
   if (selectedKbId.value != null && !hasEmbeddingConfig()) {
-    ElMessage.warning('已选择知识库，请先在控制台填写嵌入模型的 API Key')
+    ElMessage.warning('已选择知识库，请先在「模型配置」里填写阿里云百炼 API Key')
     return
   }
   answerText.value = ''

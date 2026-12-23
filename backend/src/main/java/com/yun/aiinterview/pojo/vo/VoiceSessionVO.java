@@ -7,7 +7,6 @@ package com.yun.aiinterview.pojo.vo;
  * @param directionName 面试方向
  * @param resumeName 简历名称（未选简历为空）
  * @param sessionStatus CREATED / FINISHED
- * @param durationSeconds 面试时长（秒）
  * @param resumeId 简历 id
  * @param createTime 创建时间（yyyy-MM-dd HH:mm:ss）
  */
@@ -16,7 +15,6 @@ public record VoiceSessionVO(
         String directionName,
         String resumeName,
         String sessionStatus,
-        Integer durationSeconds,
         Long resumeId,
         String createTime
 ) {

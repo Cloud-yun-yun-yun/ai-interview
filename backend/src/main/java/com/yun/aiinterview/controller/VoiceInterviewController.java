@@ -35,11 +35,10 @@ public class VoiceInterviewController {
         return Result.success(sessionService.list());
     }
 
-    /** 结束面试：标记完成并记录时长（秒） */
+    /** 结束面试：标记完成 */
     @PostMapping("/session/finish")
-    public Result<Void> finish(@RequestParam String sessionId,
-                               @RequestParam(required = false, defaultValue = "0") Integer durationSeconds) {
-        sessionService.finish(sessionId, durationSeconds);
+    public Result<Void> finish(@RequestParam String sessionId) {
+        sessionService.finish(sessionId);
         return Result.success();
     }
 

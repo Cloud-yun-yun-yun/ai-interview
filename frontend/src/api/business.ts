@@ -40,7 +40,7 @@ export function deleteResume(resumeId: number) {
 export function uploadKnowledgeBase(file: File, config?: SilentConfig) {
     const embedding = getEmbeddingPayload()
     if (!embedding.apiKey || !embedding.apiKey.trim()) {
-        return Promise.reject(new Error('缺少嵌入模型配置：请先在模型配置里填写嵌入模型的 API Key'))
+        return Promise.reject(new Error('缺少模型配置：请先在「模型配置」里填写阿里云百炼 API Key'))
     }
     const formData = new FormData()
     formData.append('file', file)
@@ -78,7 +78,7 @@ export function deleteKnowledgeBase(kbId: number) {
 export function revectorizeKnowledgeBase(kbId: number) {
     const embedding = getEmbeddingPayload()
     if (!embedding.apiKey || !embedding.apiKey.trim()) {
-        return Promise.reject(new Error('缺少嵌入模型配置：请先在模型配置里填写嵌入模型的 API Key'))
+        return Promise.reject(new Error('缺少模型配置：请先在「模型配置」里填写阿里云百炼 API Key'))
     }
     return service.post(`/api/kbs/${kbId}/revectorize`, embedding) as any
 }
@@ -91,7 +91,6 @@ export interface VoiceSessionVO {
     directionName: string;
     resumeName: string;
     sessionStatus: string;
-    durationSeconds: number;
     resumeId: number | null;
     createTime: string;
 }
@@ -139,10 +138,10 @@ export function getVoiceSessionList() {
     return service.get<VoiceSessionVO[]>('/api/interview/voice/session/list') as any
 }
 
-/** 结束面试：标记完成并记录时长（秒） */
-export function finishVoiceSession(sessionId: string, durationSeconds = 0) {
+/** 结束面试：标记完成 */
+export function finishVoiceSession(sessionId: string) {
     return service.post<void>('/api/interview/voice/session/finish', null, {
-        params: { sessionId, durationSeconds }
+        params: { sessionId }
     }) as any
 }
 

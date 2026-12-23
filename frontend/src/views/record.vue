@@ -22,12 +22,6 @@ const loadSessions = async () => {
   }
 }
 
-const formatDuration = (seconds: number) => {
-  const s = Number(seconds) || 0
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`
-}
-
 const handleDelete = async (sessionId: string) => {
   try {
     await ElMessageBox.confirm('确定要删除该面试记录吗？删除后不可恢复。', '确认删除', {
@@ -64,9 +58,6 @@ onMounted(loadSessions)
         </template>
       </el-table-column>
       <el-table-column label="创建时间" prop="createTime" min-width="170" align="center" />
-      <el-table-column label="面试时长" min-width="120" align="center">
-        <template #default="scope">{{ formatDuration(scope.row.durationSeconds) }}</template>
-      </el-table-column>
       <el-table-column label="状态" min-width="100" align="center">
         <template #default>
           <span style="color: #909399;">已结束</span>

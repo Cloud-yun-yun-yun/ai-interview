@@ -47,9 +47,6 @@ public class VoiceInterviewSession {
     /** CREATED / FINISHED */
     private String sessionStatus;
 
-    /** 面试时长（秒） */
-    private Integer durationSeconds;
-
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

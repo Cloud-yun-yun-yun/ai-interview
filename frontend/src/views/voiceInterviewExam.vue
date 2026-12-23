@@ -134,7 +134,7 @@ async function startInterview() {
   if (finished.value || interviewStarted.value) return
   const apiKey = getVoiceApiKey()
   if (!apiKey) {
-    ElMessage.warning('请先在工作台「模型配置」中填写语音 API Key，或在 frontend/.env.local 中设置 VITE_ALIYUN_APIKEY')
+    ElMessage.warning('请先在工作台「模型配置」中填写阿里云百炼 API Key，或在 frontend/.env.local 中设置 VITE_ALIYUN_APIKEY')
     return
   }
   const workspaceId = getVoiceWorkspaceId()
@@ -290,13 +290,12 @@ const recorderHandlers: RecorderHandlers = {
   },
 }
 
-/** 向后端上报面试结束（记时长 + 持久化 AI 历史提问）；用 flag 防止重复上报 */
+/** 向后端上报面试结束（持久化 AI 历史提问）；用 flag 防止重复上报 */
 let finishReported = false
 function reportFinish() {
   if (finishReported || !sessionId.value) return
   finishReported = true
-  const seconds = startedAt.value ? Math.floor((Date.now() - startedAt.value) / 1000) : 0
-  finishVoiceSession(sessionId.value, seconds).catch(e => console.warn('上报面试结束失败：', e))
+  finishVoiceSession(sessionId.value).catch(e => console.warn('上报面试结束失败：', e))
 
   // 把本场收集的 AI 完整问题落库，作为下次同方向面试的历史记忆
   // 若本轮末尾还有未收口的文本，先补收

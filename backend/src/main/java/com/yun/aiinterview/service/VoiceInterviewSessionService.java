@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 语音面试会话服务：开始面试时登记；退出/结束时标记 FINISHED 并记录时长；
+ * 语音面试会话服务：开始面试时登记；退出/结束时标记 FINISHED；
  * 提供列表、删除与首页统计。
  */
 @Service
@@ -57,7 +57,6 @@ public class VoiceInterviewSessionService {
                 .resumeId(resumeId)
                 .resumeName(resumeName)
                 .sessionStatus(VoiceInterviewSession.STATUS_CREATED)
-                .durationSeconds(0)
                 .createTime(LocalDateTime.now())
                 .updateTime(LocalDateTime.now())
                 .build();
@@ -78,12 +77,11 @@ public class VoiceInterviewSessionService {
                 .toList();
     }
 
-    /** 结束面试：标记 FINISHED 并记录时长（秒） */
-    public void finish(String sessionId, Integer durationSeconds) {
+    /** 结束面试：标记 FINISHED */
+    public void finish(String sessionId) {
         Long userId = SecurityUtil.getCurrentUserId();
         VoiceInterviewSession session = findOwned(sessionId, userId);
         session.setSessionStatus(VoiceInterviewSession.STATUS_FINISHED);
-        session.setDurationSeconds(durationSeconds == null ? 0 : Math.max(0, durationSeconds));
         session.setUpdateTime(LocalDateTime.now());
         sessionMapper.updateById(session);
     }
@@ -128,7 +126,6 @@ public class VoiceInterviewSessionService {
                 s.getDirectionName(),
                 s.getResumeName(),
                 s.getSessionStatus(),
-                s.getDurationSeconds() == null ? 0 : s.getDurationSeconds(),
                 s.getResumeId(),
                 time
         );

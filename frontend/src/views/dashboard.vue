@@ -1,61 +1,52 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import {
-  UploadFilled, Key, DataAnalysis, ArrowRight, Reading,
-  DocumentAdd, ChatDotRound, Cpu, SwitchButton, Microphone, Edit, Lock, FolderOpened
+  Key, ArrowRight, ChatDotRound, Cpu, SwitchButton, Microphone,
+  Edit, Lock, FolderOpened, DataAnalysis, Document
 } from '@element-plus/icons-vue'
-import { uploadResume, getInterviewStats } from '@/api/business'
 import ModelConfigDialog from '@/components/ModelConfigDialog.vue'
 import {
-  hasChatApiKey, getModelName, getProvider, getProviderPreset, getVoice, VOICE_PRESETS
+  ALIYUN_BASE_URL, EMBEDDING_MODEL, getApiKey, getModelName, getVoiceWorkspaceId
 } from '@/utils/chatConfig'
 import { DEFAULT_OMNI_MODEL } from '@/utils/omniRealtime'
 
 const router = useRouter()
 
-const uploading = ref(false)
-
 // 配置弹窗开关与展示信息
 const configVisible = ref(false)
 const textModel = ref(getModelName())
-const textProviderLabel = ref(getProviderPreset(getProvider()).label)
-const voiceLabel = ref(VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice())
-const configured = ref(hasChatApiKey())
+const embeddingModel = ref(EMBEDDING_MODEL)
+const omniModel = ref(DEFAULT_OMNI_MODEL)
+const workspaceId = ref(getVoiceWorkspaceId())
+const configured = ref(!!getApiKey())
+const apiKeyLabel = ref('')
+
+function maskKey(key: string): string {
+  if (!key) return '未填写'
+  if (key.length <= 8) return '****'
+  return `${key.slice(0, 4)}****${key.slice(-4)}`
+}
 
 function refreshConfig() {
+  const key = getApiKey()
+  configured.value = !!key
+  apiKeyLabel.value = maskKey(key)
   textModel.value = getModelName()
-  textProviderLabel.value = getProviderPreset(getProvider()).label
-  voiceLabel.value = VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice()
-  configured.value = hasChatApiKey()
+  workspaceId.value = getVoiceWorkspaceId()
 }
 
-// 面试统计：后端真实数据
-const totalInterviews = ref(0)
-const lastSevenDays = ref(0)
+refreshConfig()
 
-onMounted(async () => {
-  try {
-    const stats = await getInterviewStats()
-    totalInterviews.value = stats?.total ?? 0
-    lastSevenDays.value = stats?.lastSevenDays ?? 0
-  } catch (e) {
-    console.error('获取面试统计失败：', e)
-  }
-})
-
-async function handleResumeUpload(file: File) {
-  uploading.value = true
-  try {
-    await uploadResume(file)
-    ElMessage.success('简历上传成功，正在解析')
-  } catch {
-    ElMessage.error('简历上传失败，请重试')
-  } finally {
-    uploading.value = false
-  }
-}
+/** 右侧五个快捷入口 */
+const quickEntries = [
+  { title: '语音面试', desc: '开始一场实时语音模拟面试', icon: Microphone, path: '/backend/voice/interview/prepare' },
+  { title: '知识库对话', desc: '选择知识库，与文档内容对话', icon: ChatDotRound, path: '/backend/kbChat' },
+  { title: '知识库管理', desc: '管理文档与向量化状态', icon: FolderOpened, path: '/backend/knowledgeBase' },
+  { title: '简历管理', desc: '上传与管理简历文件', icon: Document, path: '/backend/resume' },
+  { title: '查看面试记录', desc: '查看历史面试记录', icon: DataAnalysis, path: '/backend/record' }
+]
 
 function go(path: string) {
   router.push(path)
@@ -81,44 +72,18 @@ async function handleLogout() {
     <section class="card welcome-card">
       <div class="welcome-text">
         <h1>欢迎使用云端面试</h1>
-        <p>上传简历、配置密钥，开启一场沉浸式的 AI 模拟面试。</p>
+        <p>配置模型密钥、管理简历，开启一场沉浸式的 AI 模拟面试。</p>
       </div>
       <button class="welcome-logout" @click="handleLogout" title="退出登录">
         <el-icon><SwitchButton /></el-icon>
         <span>退出登录</span>
       </button>
-
     </section>
 
-    <!-- 三个功能卡片 -->
+    <!-- 第二行：模型配置（左半宽）+ 五个快捷入口（右半宽纵向排列） -->
     <div class="card-grid">
-      <!-- 上传简历 -->
-      <section class="card">
-        <div class="card-head">
-          <span class="card-icon icon-blue"><el-icon><DocumentAdd /></el-icon></span>
-          <h3>上传简历</h3>
-        </div>
-        <p class="card-desc">上传你的简历，AI 会自动解析并生成专属面试题。</p>
-        <el-upload
-            class="upload-area"
-            drag
-            :auto-upload="true"
-            :show-file-list="false"
-            :before-upload="handleResumeUpload"
-            accept=".pdf,.md,.txt,.html,.doc,.docx"
-        >
-          <el-icon class="upload-icon"><UploadFilled /></el-icon>
-          <div class="upload-text">{{ uploading ? '上传中…' : '拖拽简历到此处，或点击上传' }}</div>
-          <div class="upload-tip">支持 PDF / Word / Markdown / TXT</div>
-        </el-upload>
-        <p class="card-desc" style="margin-top: 12px;">简历已在上传时完成解析，用于知识库对话参考。</p>
-        <el-button class="card-btn" text type="primary" @click="go('/backend/resume')">
-          管理简历 <el-icon><ArrowRight /></el-icon>
-        </el-button>
-      </section>
-
-      <!-- 模型配置（展示当前值 + 修改按钮） -->
-      <section class="card">
+      <!-- 模型配置：完整展示当前配置 -->
+      <section class="card config-card">
         <div class="card-head">
           <span class="card-icon icon-purple"><el-icon><Cpu /></el-icon></span>
           <h3>模型配置</h3>
@@ -126,90 +91,57 @@ async function handleLogout() {
             <el-icon><Edit /></el-icon> 修改
           </el-button>
         </div>
+        <p class="card-desc">仅支持阿里云百炼，文本、向量、语音三类模型共用一处 API Key。</p>
+
         <div class="config-list">
           <div class="config-item">
-            <span class="config-label"><el-icon><Cpu /></el-icon> 文本模型</span>
-            <span class="config-value">
-              {{ textModel }}
-              <em class="provider-tag">{{ textProviderLabel }}</em>
+            <span class="config-label"><el-icon><Key /></el-icon> API Key</span>
+            <span class="config-value" :class="{ 'config-locked': !configured }">
+              {{ configured ? apiKeyLabel : '未配置' }}
             </span>
           </div>
           <div class="config-item">
-            <span class="config-label"><el-icon><Microphone /></el-icon> 面试模型</span>
+            <span class="config-label"><el-icon><ChatDotRound /></el-icon> 文本模型</span>
+            <span class="config-value">{{ textModel }}</span>
+          </div>
+          <div class="config-item">
+            <span class="config-label"><el-icon><DataAnalysis /></el-icon> 向量模型</span>
             <span class="config-value config-locked">
-              {{ DEFAULT_OMNI_MODEL }} <el-icon><Lock /></el-icon>
+              {{ embeddingModel }} <el-icon><Lock /></el-icon>
             </span>
           </div>
           <div class="config-item">
-            <span class="config-label"><el-icon><Key /></el-icon> 音色</span>
+            <span class="config-label"><el-icon><Microphone /></el-icon> 全模态模型</span>
             <span class="config-value config-locked">
-              {{ voiceLabel }}
+              {{ omniModel }} <el-icon><Lock /></el-icon>
+            </span>
+          </div>
+          <div class="config-item">
+            <span class="config-label"><el-icon><FolderOpened /></el-icon> 业务空间 ID</span>
+            <span class="config-value" :class="{ 'config-locked': !workspaceId }">
+              {{ workspaceId || '未配置' }}
             </span>
           </div>
         </div>
-        <div class="key-status" :class="{ saved: configured }">
-          <el-icon><Key /></el-icon>
-          {{ configured ? '文本对话 Key 已配置' : '尚未配置文本对话 Key' }}
-        </div>
+        <div class="config-foot">Base URL：{{ ALIYUN_BASE_URL }}</div>
       </section>
 
-      <!-- 数据记录 -->
-      <section class="card">
-        <div class="card-head">
-          <span class="card-icon icon-green"><el-icon><DataAnalysis /></el-icon></span>
-          <h3>面试记录</h3>
-        </div>
-        <p class="card-desc">你的面试数据概览。</p>
-        <div class="stat-list">
-          <div class="stat-item">
-            <span class="stat-label">面试总次数</span>
-            <span class="stat-value">{{ totalInterviews }}</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-label">近七天面试次数</span>
-            <span class="stat-value accent">{{ lastSevenDays }}</span>
-          </div>
-        </div>
-        <el-button class="card-btn" text type="primary" @click="go('/backend/record')">
-          查看全部记录 <el-icon><ArrowRight /></el-icon>
-        </el-button>
-      </section>
-    </div>
-
-    <!-- 快捷入口 -->
-    <div class="quick-grid">
-      <button class="quick-card" @click="go('/backend/voice/interview/prepare')">
-        <span class="quick-icon voice"><el-icon><Microphone /></el-icon></span>
-        <span class="quick-text">
-          <strong>语音面试</strong>
-          <small>开始一场实时语音模拟面试</small>
-        </span>
-        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
-      </button>
-      <button class="quick-card" @click="go('/backend/knowledgeBase/upload')">
-        <span class="quick-icon"><el-icon><Reading /></el-icon></span>
-        <span class="quick-text">
-          <strong>上传知识库</strong>
-          <small>上传文档并向量化，供对话检索</small>
-        </span>
-        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
-      </button>
-      <button class="quick-card" @click="go('/backend/kbChat')">
-        <span class="quick-icon"><el-icon><ChatDotRound /></el-icon></span>
-        <span class="quick-text">
-          <strong>知识库对话</strong>
-          <small>选择知识库，与文档内容对话</small>
-        </span>
-        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
-      </button>
-      <button class="quick-card" @click="go('/backend/knowledgeBase')">
-        <span class="quick-icon"><el-icon><FolderOpened /></el-icon></span>
-        <span class="quick-text">
-          <strong>知识库管理</strong>
-          <small>管理文档与向量化状态</small>
-        </span>
-        <el-icon class="quick-arrow"><ArrowRight /></el-icon>
-      </button>
+      <!-- 右侧：五个快捷按钮，与模型配置卡片等高 -->
+      <div class="quick-list">
+        <button
+            v-for="entry in quickEntries"
+            :key="entry.path"
+            class="quick-card"
+            @click="go(entry.path)"
+        >
+          <span class="quick-icon"><el-icon><component :is="entry.icon" /></el-icon></span>
+          <span class="quick-text">
+            <strong>{{ entry.title }}</strong>
+            <small>{{ entry.desc }}</small>
+          </span>
+          <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+        </button>
+      </div>
     </div>
 
     <!-- 统一模型配置弹窗 -->
@@ -222,7 +154,7 @@ async function handleLogout() {
   padding: 4px 8px 20px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 30px;
   box-sizing: border-box;
 }
 
@@ -282,10 +214,23 @@ async function handleLogout() {
   background-color: rgba(255, 255, 255, 0.3);
 }
 
+/* 第二行：左半宽模型配置 + 右半宽五个快捷入口 */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
+  align-items: stretch;
+}
+
+.config-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .card-head {
@@ -300,6 +245,7 @@ async function handleLogout() {
   font-size: 16px;
   font-weight: 600;
   color: #1f2937;
+  white-space: nowrap;
 }
 
 .card-icon {
@@ -312,66 +258,16 @@ async function handleLogout() {
   font-size: 18px;
 }
 
-.icon-blue {
-  background-color: #e8f1ff;
-  color: #4a90e2;
-}
-
 .icon-purple {
   background-color: #f0f2ff;
   color: #626aef;
 }
 
-.icon-green {
-  background-color: #e8f8f0;
-  color: #22a06b;
-}
-
 .card-desc {
-  margin: 0 0 16px;
+  margin: 0 0 14px;
   font-size: 13px;
   line-height: 1.6;
   color: #6b7280;
-}
-
-.upload-area {
-  width: 100%;
-}
-
-:deep(.el-upload) {
-  width: 100%;
-}
-
-:deep(.el-upload-dragger) {
-  width: 100%;
-  padding: 18px 10px;
-  border-radius: 12px;
-}
-
-.upload-icon {
-  font-size: 34px;
-  color: #626aef;
-}
-
-.upload-text {
-  margin-top: 6px;
-  font-size: 13px;
-  color: #374151;
-}
-
-.upload-tip {
-  margin-top: 2px;
-  font-size: 11px;
-  color: #9ca3af;
-}
-
-.card-btn {
-  margin-top: 12px;
-  width: 100%;
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
 }
 
 .edit-btn {
@@ -392,7 +288,7 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 9px 12px;
+  padding: 8px 12px;
   background-color: #f7f9fc;
   border-radius: 10px;
 }
@@ -425,71 +321,22 @@ async function handleLogout() {
   font-size: 12px;
 }
 
-.provider-tag {
-  font-style: normal;
-  font-size: 11px;
-  font-weight: 500;
-  color: #626aef;
-  background: #eef0ff;
-  border-radius: 4px;
-  padding: 1px 6px;
-}
-
-.key-status {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 12px;
+.config-foot {
+  margin-top: auto;
+  padding-top: 10px;
   font-size: 12px;
   color: #9ca3af;
+  word-break: break-all;
 }
 
-.key-status.saved {
-  color: #22a06b;
-}
-
-.stat-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.stat-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  background-color: #f7f9fc;
-  border-radius: 10px;
-}
-
-.stat-label {
-  font-size: 13px;
-  color: #6b7280;
-}
-
-.stat-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: #1f2937;
-}
-
-.stat-value.accent {
-  color: #626aef;
-}
-
-.quick-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-}
-
+/* 快捷入口卡片：沿用原有样式，纵向平分右侧高度 */
 .quick-card {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 18px 20px;
+  padding: 14px 20px;
   border: none;
   border-radius: 16px;
   background-color: #fff;
@@ -509,24 +356,21 @@ async function handleLogout() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
   background-color: #f0f2ff;
   color: #626aef;
-  font-size: 22px;
+  font-size: 20px;
   flex-shrink: 0;
 }
 
-.quick-icon.voice {
-  background-color: #e8f7f0;
-  color: #19a66a;
-}
 
 .quick-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .quick-text strong {
@@ -542,5 +386,15 @@ async function handleLogout() {
 .quick-arrow {
   margin-left: auto;
   color: #c0c4cc;
+}
+
+/* 手机等极窄窗口才落成单列，桌面保持左右分栏 */
+@media (max-width: 700px) {
+  .card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quick-card {
+    flex: none;
+  }
 }
 </style>
