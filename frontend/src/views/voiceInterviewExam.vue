@@ -36,7 +36,7 @@ let replyWatchdog: ReturnType<typeof setTimeout> | null = null
 let manualClose = false
 
 // 配置摘要：由准备页通过 query 传入，后端编排提示词成功后用返回值覆盖为权威数据
-// API Key 每次开始时读取：界面配置优先，未配置回退到 .env.local 的 VITE_ALIYUN_APIKEY
+// API Key 每次开始时读取界面「模型配置」里保存的统一 Key
 /** 方向 id / 简历 id：传给后端编排接口 */
 /** 会话 id：路径参数，进入本页时已由准备页登记 */
 const sessionId = computed(() => (route.params.sessionId as string) || '')
@@ -134,7 +134,7 @@ async function startInterview() {
   if (finished.value || interviewStarted.value) return
   const apiKey = getVoiceApiKey()
   if (!apiKey) {
-    ElMessage.warning('请先在工作台「模型配置」中填写阿里云百炼 API Key，或在 frontend/.env.local 中设置 VITE_ALIYUN_APIKEY')
+    ElMessage.warning('请先在工作台「模型配置」中填写阿里云百炼 API Key')
     return
   }
   const workspaceId = getVoiceWorkspaceId()

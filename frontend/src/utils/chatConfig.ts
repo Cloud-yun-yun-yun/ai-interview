@@ -116,11 +116,9 @@ export function getEmbeddingPayload(): ModelPayload {
 
 // ==================== 全模态实时语音 ====================
 
-/** 语音面试 API Key：与文本 / 向量共用，未填写时回退到 .env.local 的环境变量 */
+/** 语音面试 API Key：与文本 / 向量共用同一个 Key */
 export function getVoiceApiKey(): string {
-  const configured = getApiKey()
-  if (configured) return configured
-  return (import.meta.env.VITE_ALIYUN_APIKEY as string) || ''
+  return getApiKey()
 }
 export function hasVoiceApiKeyConfigured(): boolean {
   return !!getApiKey()
