@@ -7,3 +7,9 @@ spring:
     username: postgres
     password: 123456
     driver-class-name: org.postgresql.Driver
+
+  web:
+    resources:
+      # 前端构建产物由内置 Tomcat 直接提供：
+      # 容器内 /app/static 对应 docker-compose 挂载的 frontend/dist 目录
+      static-locations: file:/app/static/,classpath:/static/
