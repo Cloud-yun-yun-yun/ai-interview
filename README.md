@@ -11,7 +11,7 @@
 - **简历驱动出题**：上传简历自动解析，面试时按「方向大纲 + 候选人简历 + 历史记忆」编排成全模态模型系统提示词，题目完全针对个人经历。
 - **知识库 RAG 问答**：上传 PDF / Word / PPT / Excel 等文档，后端 Tika 解析 -> 切块 -> 语义向量化（pgvector HNSW）-> 按相似度检索并组装上下文，前端流式对话并展示引用片段。
 - **多模型 BYOK（Bring Your Own Key）**：工作台自由切换阿里云百炼 / DeepSeek / Kimi / 腾讯混元，文本对话走 OpenAI 兼容接口，密钥只存浏览器本地，**不经过后端**。
-- **轻量部署**：仅 PostgreSQL + 后端 + 前端一套 `docker-compose` 即可跑通，无 Redis / 无对象存储，成本低、上手快。
+- **轻量部署**：仅 PostgreSQL + 后端一套 `docker-compose` 即可跑通，前端构建产物由后端内置 Tomcat 直接托管，无 Redis / 无对象存储，成本低、上手快。
 
 ---
 
@@ -94,7 +94,7 @@ ai-interview/
 │       ├── layout/                   # 登录后主布局
 │       ├── utils/                    # aiChat（SSE 流式）、omniRealtime（WSS 实时语音）
 │       └── api/                      # Axios 接口封装
-├── docker-compose.yml                # postgres + backend + frontend 一键编排
+├── docker-compose.yml                # postgres + backend 一键编排
 └── imgs/                             # README 截图
 ```
 
@@ -103,7 +103,7 @@ ai-interview/
 ## 快速开始（Docker 部署）
 
 1. 准备 `.env`（参考根目录 `.env`），填入后端向量化需要的 `ALIYUN_APIKEY`。
-2. 本地打包：`cd backend && mvn clean package -DskipTests`，将 jar 重命名为 `app.jar` 放到服务器；`cd frontend && npm run build`，产物放到 nginx `html/` 目录。
+2. 本地打包：`cd backend && mvn clean package -DskipTests`，将 jar 重命名为 `app.jar` 放到服务器；`cd frontend && npm run build`，将生成的 `dist` 目录放到服务器 `/root/project/ai-interview/frontend/dist`（由后端 Tomcat 托管）。
 3. 将 JDK21 Linux x64 解压到服务器 `/opt/java`，然后：
 
 ```bash
@@ -112,8 +112,7 @@ docker compose up -d --build      # 首次构建后端镜像，之后只需 up -
 
 | 服务 | 端口 |
 | --- | --- |
-| 前端 nginx | 80 |
-| 后端 Spring Boot | 8080 |
+| 后端 Spring Boot（Tomcat，含前端静态资源） | 8080 |
 | PostgreSQL（pgvector） | 5432 |
 
 > 语音面试的 `sk-ws-` 临时 Key 与文本对话的厂商 Key 都在前端工作台的「模型配置」中填写，只存浏览器本地即可开始使用。

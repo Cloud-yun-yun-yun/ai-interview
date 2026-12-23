@@ -7,6 +7,12 @@ spring:
   application:
     name: ai-interview
 
+  servlet:
+    multipart:
+      # 允许大文件上传（简历 / 知识库文件上传）
+      max-file-size: 100MB
+      max-request-size: 100MB
+
   ai:
     openai:
       api-key: ${ALIYUN_APIKEY}
