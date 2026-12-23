@@ -13,12 +13,12 @@ import { VOICE_PRESETS, getVoice, setVoice } from '@/utils/chatConfig'
 const router = useRouter()
 const starting = ref(false)
 
-/** 内联品牌 SVG：Vue / Java 咖啡 / Python 蟒蛇 / Node 六边形 */
+/** 内联品牌 SVG：Vue / 后端 / Node 六边形 / 自定义 JD */
 const BRAND_SVG: Record<string, string> = {
   vue: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#41B883" d="M0 2.5 2.4 0h19.2L24 2.5 12 23.3z"/><path fill="#41B883" d="M4.8 2.5h14.4L12 15.1z"/><path fill="#35495E" d="m4.8 2.5 2.6 0L12 7.6l4.6-5.1h2.6L12 11.9z"/></svg>`,
-  java: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="#E76F00" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 4h-2"/><path fill="none" stroke="#5382A1" stroke-width="1.6" stroke-linecap="round" d="M8 3c-1.2 1.2 1 2 0 3.2M11.5 2.6c-1.2 1.2 1 2.2 0 3.4M15 3.4c-1 1 1 1.8 0 2.8"/><path fill="none" stroke="#E76F00" stroke-width="1.6" stroke-linecap="round" d="M6.5 21h9"/></svg>`,
-  python: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#3776AB" d="M11.9 1.5c-2.6 0-4.6.7-4.6 3.2v2.4h4.9v.8H5.1C2.7 7.9 2 9.5 2 12.1c0 2.5 1 4.1 3.4 4.1h1.8v-2.6c0-2 1.7-3.6 3.8-3.6h4.6c1.9 0 3.3-1.4 3.3-3.2V4.7c0-1.9-1.6-3.2-4-3.2zM9.2 4c.6 0 1.1.5 1.1 1.2S9.8 6.4 9.2 6.4 8.1 5.9 8.1 5.2 8.6 4 9.2 4z"/><path fill="#FFD43B" d="M12.1 22.5c2.6 0 4.6-.7 4.6-3.2v-2.4h-4.9v-.8h7.1c2.4 0 3.1-1.6 3.1-4.2 0-2.5-1-4.1-3.4-4.1h-1.8v2.6c0 2-1.7 3.6-3.8 3.6H8.4c-1.9 0-3.3 1.4-3.3 3.2v2.1c0 1.9 1.6 3.2 4 3.2zM14.8 20c-.6 0-1.1-.5-1.1-1.2s.5-1.2 1.1-1.2 1.1.5 1.1 1.2-.5 1.2-1.1 1.2z"/></svg>`,
-  node: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#539E43" d="M12 1.3 21 6.4v11.2L12 22.7 3 17.6V6.4z"/><path fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" d="M12 5.6 17.4 8.7v6.6L12 18.4 6.6 15.3V8.7z"/><text x="12" y="14.3" text-anchor="middle" font-size="5.4" font-family="Arial,sans-serif" font-weight="700" fill="#fff">JS</text></svg>`
+  server: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="4" width="18" height="6" rx="2" fill="none" stroke="#E76F00" stroke-width="1.8"/><rect x="3" y="14" width="18" height="6" rx="2" fill="none" stroke="#5382A1" stroke-width="1.8"/><circle cx="7" cy="7" r="1" fill="#E76F00"/><circle cx="7" cy="17" r="1" fill="#5382A1"/></svg>`,
+  node: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#539E43" d="M12 1.3 21 6.4v11.2L12 22.7 3 17.6V6.4z"/><path fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" d="M12 5.6 17.4 8.7v6.6L12 18.4 6.6 15.3V8.7z"/><text x="12" y="14.3" text-anchor="middle" font-size="5.4" font-family="Arial,sans-serif" font-weight="700" fill="#fff">JS</text></svg>`,
+  custom: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="#626aef" stroke-width="1.7"/><path fill="none" stroke="#626aef" stroke-width="1.7" stroke-linecap="round" d="M7.5 8.5h9M7.5 12h9M7.5 15.5h5"/></svg>`
 }
 function brandSvg(name: string): string {
   return BRAND_SVG[name] || ''
@@ -29,28 +29,19 @@ interface Direction {
   label: string
   sub: string
   icon: string
-  jd: string
 }
 const DIRECTIONS: Direction[] = [
-  {
-    id: 'frontend', label: '前端开发工程师', sub: 'Vue', icon: 'vue',
-    jd: '前端开发工程师：Vue 3 / TypeScript / 组件化 / 性能优化 / 工程化构建。'
-  },
-  {
-    id: 'java', label: 'Java 后端开发工程师', sub: 'Server Java', icon: 'java',
-    jd: 'Java 后端开发工程师：Spring Boot / 微服务 / 数据库 / 并发与 JVM / 分布式。'
-  },
-  {
-    id: 'python', label: 'Python 后端开发工程师', sub: 'Python', icon: 'python',
-    jd: 'Python 后端开发工程师：FastAPI / Django / 异步编程 / 数据处理 / 服务部署。'
-  },
-  {
-    id: 'fullstack', label: '全栈工程师', sub: 'Node', icon: 'node',
-    jd: '全栈工程师：Node.js / 前后端协作 / REST API / 数据库 / 部署与 DevOps。'
-  }
+  { id: 'frontend', label: '前端开发工程师', sub: 'Vue / React', icon: 'vue' },
+  { id: 'backend', label: '后端开发工程师', sub: 'Java / 服务端', icon: 'server' },
+  { id: 'fullstack', label: '全栈工程师', sub: 'Node / 全链路', icon: 'node' },
+  { id: 'custom', label: '自定义 JD', sub: '粘贴岗位描述', icon: 'custom' }
 ]
 
+/** 自定义 JD 文本，仅选 custom 时使用；随会话传给考试页 */
+const CUSTOM_JD_KEY = 'interview_custom_jd'
+
 const selectedDirection = ref<string>(DIRECTIONS[0].id)
+const customJd = ref<string>(sessionStorage.getItem(CUSTOM_JD_KEY) || '')
 const resumes = ref<ResumeVO[]>([])
 const selectedResume = ref<number | ''>('')
 const selectedVoice = ref(getVoice())
@@ -67,10 +58,20 @@ onMounted(async () => {
 
 async function startInterview() {
   if (starting.value) return
+  if (selectedDirection.value === 'custom' && !customJd.value.trim()) {
+    ElMessage.warning('自定义 JD 需要先粘贴岗位描述')
+    return
+  }
   starting.value = true
   try {
     const direction = DIRECTIONS.find(d => d.id === selectedDirection.value)!
     setVoice(selectedVoice.value)
+    // 自定义 JD 文本随会话带给考试页，考试页调提示词接口时一起提交
+    if (direction.id === 'custom') {
+      sessionStorage.setItem(CUSTOM_JD_KEY, customJd.value.trim())
+    } else {
+      sessionStorage.removeItem(CUSTOM_JD_KEY)
+    }
     // 先登记会话，后端返回 sessionId
     const sessionId = await createVoiceInterviewSession(direction.id, selectedResume.value || null)
     // 以 sessionId 作为路径参数进入考试页；方向/简历名称仍走 query 供摘要展示
@@ -79,6 +80,7 @@ async function startInterview() {
       query: {
         direction: direction.label,
         directionId: direction.id,
+        resumeId: selectedResume.value || undefined,
         resume: selectedResume.value ? (resumes.value.find(r => r.id === selectedResume.value)?.name || '') : ''
       }
     })
@@ -121,6 +123,19 @@ async function startInterview() {
             </span>
           </button>
         </div>
+      </div>
+
+      <!-- 自定义 JD -->
+      <div class="section" v-if="selectedDirection === 'custom'">
+        <div class="section-title"><el-icon><Document /></el-icon> 岗位 JD <em class="optional">必填</em></div>
+        <el-input
+            v-model="customJd"
+            type="textarea"
+            :rows="5"
+            maxlength="2000"
+            show-word-limit
+            placeholder="粘贴目标岗位的职责与要求，面试官会围绕这份 JD 提问"
+        />
       </div>
 
       <!-- 简历 -->

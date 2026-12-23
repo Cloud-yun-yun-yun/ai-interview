@@ -7,13 +7,13 @@ import com.yun.aiinterview.utils.SecurityUtil;
 import com.yun.aiinterview.entity.KnowledgeBase;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.KnowledgeBaseMapper;
+import com.yun.aiinterview.pojo.dto.ModelEndpointConfig;
 import com.yun.aiinterview.pojo.vo.AsyncTaskStatus;
 import com.yun.aiinterview.pojo.vo.KnowledgeBaseVO;
+import com.yun.aiinterview.service.ai.EmbeddingClient;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.transformer.splitter.TextSplitter;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
-import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -36,37 +36,40 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
             "pdf", "md", "markdown", "txt", "html", "htm",
             "doc", "docx", "ppt", "pptx", "xls", "xlsx");
-    private static final int MAX_BATCH_SIZE = 10;
     private static final String METADATA_KB_ID = "kb_id";
     private static final String VECTOR_TABLE = "vector_qa";
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final FileService fileService;
     private final TextSplitter textSplitter = TokenTextSplitter.builder().build();
-    private final VectorStore vectorStore;
     private final JdbcTemplate jdbcTemplate;
+    private final EmbeddingClient embeddingClient;
 
     public KnowledgeBaseService(KnowledgeBaseMapper knowledgeBaseMapper,
                                 FileService fileService,
-                                @Qualifier("qaVectorStore") VectorStore vectorStore,
-                                JdbcTemplate jdbcTemplate) {
+                                JdbcTemplate jdbcTemplate,
+                                EmbeddingClient embeddingClient) {
         this.knowledgeBaseMapper = knowledgeBaseMapper;
         this.fileService = fileService;
-        this.vectorStore = vectorStore;
         this.jdbcTemplate = jdbcTemplate;
+        this.embeddingClient = embeddingClient;
     }
 
     /**
      * 上传知识库文件：校验 -> 去重 -> 解析文本 -> 存库 -> 虚拟线程异步向量化。
-     * 不依赖 Redis：事务提交后开一个虚拟线程跑向量化，状态直接更新到库。
+     * 嵌入模型配置由前端随上传一起传入，后端不再依赖固定的模型 Bean。
      */
     @Transactional
-    public KnowledgeBase upload(MultipartFile file) {
+    public KnowledgeBase upload(MultipartFile file, ModelEndpointConfig embeddingConfig) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "文件为空");
         }
         if (file.getSize() <= 0) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "文件内容为空");
+        }
+        if (embeddingConfig == null || !embeddingConfig.isComplete()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "缺少嵌入模型配置：请先在模型配置里填写嵌入模型的 Base URL、API Key 与模型名称");
         }
 
         String originalFilename = file.getOriginalFilename();
@@ -108,24 +111,46 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    vectorizeAsync(kbId, content);
+                    vectorizeAsync(kbId, content, embeddingConfig);
                 }
             });
         } else {
-            vectorizeAsync(kbId, content);
+            vectorizeAsync(kbId, content, embeddingConfig);
         }
 
         log.info("知识库文件入库成功，已提交向量化任务: kbId={}", kbId);
         return kb;
     }
 
+    /**
+     * 重新向量化：复用库里已存的正文重新分块 + 重新调前端传入的嵌入模型。
+     * 用于换了嵌入模型、或上次向量化失败的情况。
+     */
+    public void revectorize(Long id, ModelEndpointConfig embeddingConfig) {
+        if (embeddingConfig == null || !embeddingConfig.isComplete()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "缺少嵌入模型配置：请先在模型配置里填写嵌入模型的 Base URL、API Key 与模型名称");
+        }
+        KnowledgeBase kb = getById(id);
+        if (kb == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "知识库不存在：" + id);
+        }
+        if (kb.getContent() == null || kb.getContent().isBlank()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "知识库没有可用于向量化的文本内容");
+        }
+        updateVectorStatus(id, AsyncTaskStatus.PENDING, 0);
+        vectorizeAsync(id, kb.getContent(), embeddingConfig);
+        log.info("已提交重新向量化任务: kbId={}", id);
+    }
+
     /** 用虚拟线程异步执行向量化，Java 21 原生、无线程池配置、无 Redis */
-    private void vectorizeAsync(Long kbId, String content) {
+    private void vectorizeAsync(Long kbId, String content, ModelEndpointConfig embeddingConfig) {
         Thread.ofVirtual()
                 .name("kb-vectorize-" + kbId)
                 .start(() -> {
                     try {
-                        int chunks = vectorizeAndStore(kbId, content);
+                        updateVectorStatus(kbId, AsyncTaskStatus.PROCESSING, 0);
+                        int chunks = vectorizeAndStore(kbId, content, embeddingConfig);
                         updateVectorStatus(kbId, AsyncTaskStatus.COMPLETED, chunks);
                         log.info("知识库向量化完成: kbId={}, chunks={}", kbId, chunks);
                     } catch (Exception e) {
@@ -145,25 +170,30 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         knowledgeBaseMapper.updateById(kb);
     }
 
-    private Integer vectorizeAndStore(Long kbId, String content) {
+    private int vectorizeAndStore(Long kbId, String content, ModelEndpointConfig embeddingConfig) {
         // 1. 文本分块
         List<Document> chunks = textSplitter.apply(List.of(new Document(content)));
-        log.info("文本分块完成: kbId={}, chunks={}", kbId, chunks.size());
-
-        // 2. 写入 kb_id metadata
-        for (Document chunk : chunks) {
-            chunk.getMetadata().put(METADATA_KB_ID, kbId.toString());
+        List<String> texts = chunks.stream()
+                .map(Document::getText)
+                .filter(text -> text != null && !text.isBlank())
+                .toList();
+        if (texts.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "文本分块结果为空");
         }
+        log.info("文本分块完成: kbId={}, chunks={}", kbId, texts.size());
 
-        // 3. 分批向量化并存储（DashScope API 限制 batch size <= 10）
-        int totalChunks = chunks.size();
-        int batchCount = (totalChunks + MAX_BATCH_SIZE - 1) / MAX_BATCH_SIZE;
-        for (int i = 0; i < batchCount; i++) {
-            int start = i * MAX_BATCH_SIZE;
-            int end = Math.min(start + MAX_BATCH_SIZE, totalChunks);
-            vectorStore.add(chunks.subList(start, end));
+        // 2. 调前端传入的嵌入模型拿向量（内部按 10 条一批）
+        List<float[]> vectors = embeddingClient.embed(embeddingConfig, texts);
+
+        // 3. 覆盖式写入 vector_qa（kb_id 存在 metadata JSON 里）
+        jdbcTemplate.update("DELETE FROM " + VECTOR_TABLE + " WHERE metadata ->> 'kb_id' = ?", kbId.toString());
+        for (int i = 0; i < texts.size(); i++) {
+            String metadata = "{\"" + METADATA_KB_ID + "\":\"" + kbId + "\",\"chunk_index\":" + i + "}";
+            jdbcTemplate.update(
+                    "INSERT INTO " + VECTOR_TABLE + " (content, metadata, embedding) VALUES (?, ?::json, ?::vector)",
+                    texts.get(i), metadata, EmbeddingClient.vectorLiteral(vectors.get(i)));
         }
-        return totalChunks;
+        return texts.size();
     }
 
     /** 提取文件扩展名（小写，不含点号） */

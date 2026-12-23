@@ -1,6 +1,8 @@
 package com.yun.aiinterview.config;
 
 import com.yun.aiinterview.security.JwtAuthenticationFilter;
+import com.yun.aiinterview.ws.VoiceRealtimeConfig;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -34,7 +36,11 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // SSE 流式接口在异步派发阶段没有 SecurityContext，放行 ASYNC / ERROR 派发
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/user/**").permitAll()
+                        // 语音面试 WebSocket 握手：token 在 URL 查询参数里，由握手拦截器自行校验
+                        .requestMatchers(VoiceRealtimeConfig.PATH, VoiceRealtimeConfig.PATH + "/**").permitAll()
                         // 前端静态资源
                         .requestMatchers("/", "/index.html", "/assets/**", "/*.png", "/*.svg", "/*.ico").permitAll()
                         // Vue Router history 路由（页面刷新时由 Tomcat 转发到 index.html）

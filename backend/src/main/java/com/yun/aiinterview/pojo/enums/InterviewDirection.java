@@ -9,9 +9,10 @@ package com.yun.aiinterview.pojo.enums;
 public enum InterviewDirection {
 
     FRONTEND("frontend", "前端开发工程师"),
-    JAVA("java", "Java 后端开发工程师"),
-    PYTHON("python", "Python 后端开发工程师"),
+    BACKEND("backend", "后端开发工程师"),
     FULLSTACK("fullstack", "全栈工程师"),
+    CUSTOM("custom", "自定义 JD"),
+    /** 历史数据兜底方向（老会话可能是 java / python / general） */
     GENERAL("general", "通用面试");
 
     private final String id;
@@ -33,8 +34,11 @@ public enum InterviewDirection {
     /** 按 id 查找方向，未知 id 回退到通用面试 */
     public static InterviewDirection fromId(String id) {
         if (id == null || id.isBlank()) return GENERAL;
+        String value = id.trim();
+        // 老版本方向 id 兼容：java 归到后端
+        if ("java".equalsIgnoreCase(value)) return BACKEND;
         for (InterviewDirection d : values()) {
-            if (d.id.equalsIgnoreCase(id.trim())) return d;
+            if (d.id.equalsIgnoreCase(value)) return d;
         }
         return GENERAL;
     }

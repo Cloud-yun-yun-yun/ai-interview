@@ -1,17 +1,21 @@
 /**
- * 全局模型配置：厂商 / Base URL / API Key / 文本模型 / 语音 Key。
+ * 全局模型配置：厂商 / Base URL / API Key / 文本模型 / 嵌入模型 / 语音配置。
  *
- * 只在工作台写入、aiChat 与语音页读取，用 localStorage 共享即可，
+ * 只在工作台（模型配置弹窗）写入，聊天页与语音页读取，用 localStorage 共享即可，
  * 无需引入 Pinia；跨组件、跨刷新都生效。
  *
- * 厂商与模型为「预设二选一」，Base URL 给默认值但允许用户改成私域地址。
+ * 所有配置都由前端持有，随请求一起发给后端；后端不落库、不写死任何 Key。
  */
 
 const KEY_PROVIDER = 'chat_provider'
 const KEY_BASE_URL = 'chat_base_url'
 const KEY_API = 'chat_api_key'
 const KEY_MODEL = 'chat_model_name'
+const KEY_EMB_BASE_URL = 'embedding_base_url'
+const KEY_EMB_API = 'embedding_api_key'
+const KEY_EMB_MODEL = 'embedding_model_name'
 const KEY_VOICE_API = 'voice_api_key'
+const KEY_VOICE_WORKSPACE = 'voice_workspace_id'
 const KEY_VOICE = 'voice_name'
 
 /** 音色预设：Qwen3.8-Omni-Flash-Realtime 支持的典型音色，默认 Tina */
@@ -28,7 +32,7 @@ export const VOICE_PRESETS: VoicePreset[] = [
 ]
 export const DEFAULT_VOICE = 'Tina'
 
-/** 单个厂商预设 */
+/** 单个厂商预设（只保留阿里云百炼与 DeepSeek） */
 export interface ProviderPreset {
   id: string
   /** 下拉显示名 */
@@ -39,35 +43,27 @@ export interface ProviderPreset {
   models: [string, string]
 }
 
-/** 四家厂商预设：每家只允许两种主流文本模型 */
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: 'aliyun',
     label: '阿里云百炼',
     defaultBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    models: ['qwen3.8-flash', 'qwen3.8-max']
+    models: ['qwen3.7-flash', 'qwen3.7-max']
   },
   {
     id: 'deepseek',
     label: 'DeepSeek',
     defaultBaseUrl: 'https://api.deepseek.com/v1',
-    models: ['deepseek-v4-pro', 'deepseek-v4-flash']
-  },
-  {
-    id: 'kimi',
-    label: 'Kimi（月之暗面）',
-    defaultBaseUrl: 'https://api.moonshot.cn/v1',
-    models: ['kimi-k2.5', 'kimi-k2']
-  },
-  {
-    id: 'hunyuan',
-    label: '腾讯混元',
-    defaultBaseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
-    models: ['hunyuan-turbos-latest', 'hunyuan-t1-latest']
+    models: ['deepseek-v4.1-flash', 'deepseek-v4.1-pro']
   }
 ]
 
 export const DEFAULT_PROVIDER = PROVIDER_PRESETS[1].id
+
+/** 嵌入模型默认值（阿里云百炼文本向量模型，1024 维） */
+export const DEFAULT_EMBEDDING_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+export const DEFAULT_EMBEDDING_MODEL = 'text-embedding-v3'
+export const EMBEDDING_DIMENSIONS = 1024
 
 /** 根据厂商 id 找预设，找不到时回退默认 */
 export function getProviderPreset(id: string): ProviderPreset {
@@ -124,6 +120,66 @@ export function hasChatApiKey(): boolean {
   return !!(localStorage.getItem(KEY_API) || '').trim()
 }
 
+/** 对话模型请求参数：随每轮提问发给后端，后端只做代理 */
+export interface ModelPayload {
+  baseUrl: string
+  apiKey: string
+  model: string
+  dimensions?: number
+}
+
+export function getChatModelPayload(): ModelPayload {
+  return {
+    baseUrl: getBaseUrl(),
+    apiKey: getApiKey().trim(),
+    model: getModelName()
+  }
+}
+
+// ==================== 嵌入模型（知识库向量化 / 检索） ====================
+
+export function getEmbeddingBaseUrl(): string {
+  const saved = localStorage.getItem(KEY_EMB_BASE_URL)
+  return saved && saved.trim() ? saved.trim() : DEFAULT_EMBEDDING_BASE_URL
+}
+export function setEmbeddingBaseUrl(value: string) {
+  if (value && value.trim()) localStorage.setItem(KEY_EMB_BASE_URL, value.trim())
+  else localStorage.removeItem(KEY_EMB_BASE_URL)
+}
+
+export function getEmbeddingApiKey(): string {
+  return localStorage.getItem(KEY_EMB_API) || ''
+}
+export function setEmbeddingApiKey(value: string) {
+  if (value) localStorage.setItem(KEY_EMB_API, value)
+  else localStorage.removeItem(KEY_EMB_API)
+}
+
+export function getEmbeddingModel(): string {
+  const saved = localStorage.getItem(KEY_EMB_MODEL)
+  return saved && saved.trim() ? saved.trim() : DEFAULT_EMBEDDING_MODEL
+}
+export function setEmbeddingModel(value: string) {
+  if (value && value.trim()) localStorage.setItem(KEY_EMB_MODEL, value.trim())
+  else localStorage.removeItem(KEY_EMB_MODEL)
+}
+
+/** 嵌入模型是否配置完整（知识库上传 / 检索前校验） */
+export function hasEmbeddingConfig(): boolean {
+  return !!getEmbeddingApiKey().trim()
+}
+
+export function getEmbeddingPayload(): ModelPayload {
+  return {
+    baseUrl: getEmbeddingBaseUrl(),
+    apiKey: getEmbeddingApiKey().trim(),
+    model: getEmbeddingModel(),
+    dimensions: EMBEDDING_DIMENSIONS
+  }
+}
+
+// ==================== 语音面试 ====================
+
 /** 语音面试 API Key：优先读界面配置的 localStorage，未配置时回退到 .env.local 的环境变量 */
 export function getVoiceApiKey(): string {
   const configured = localStorage.getItem(KEY_VOICE_API)
@@ -136,6 +192,15 @@ export function setVoiceApiKey(value: string) {
 }
 export function hasVoiceApiKeyConfigured(): boolean {
   return !!(localStorage.getItem(KEY_VOICE_API) || '').trim()
+}
+
+/** 百炼业务空间 ID（实时语音 WSS 专属域名前缀，形如 ws-xxxxxxxx） */
+export function getVoiceWorkspaceId(): string {
+  return localStorage.getItem(KEY_VOICE_WORKSPACE) || ''
+}
+export function setVoiceWorkspaceId(value: string) {
+  if (value && value.trim()) localStorage.setItem(KEY_VOICE_WORKSPACE, value.trim())
+  else localStorage.removeItem(KEY_VOICE_WORKSPACE)
 }
 
 /** 当前面试官音色：准备页可切换，未配置时为默认 Tina */

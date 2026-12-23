@@ -4,8 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { Close, Microphone, Mute, Phone } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import robotFace from '@/assets/robot_face.png'
-import { getVoiceApiKey, getVoice, VOICE_PRESETS } from '@/utils/chatConfig'
-import { OmniRealtimeClient, buildInstructions } from '@/utils/omniRealtime'
+import { getVoiceApiKey, getVoice, getVoiceWorkspaceId, VOICE_PRESETS } from '@/utils/chatConfig'
+import { DEFAULT_OMNI_MODEL, buildInstructions } from '@/utils/omniRealtime'
+import { VoiceSocket } from '@/utils/voiceSocket'
 import { buildInterviewPrompt, finishVoiceSession, saveInterviewMemory } from '@/api/business'
 import { createRecorder, sendPcmInChunks, PcmPlayer } from '@/utils/audio'
 import type { RecorderHandlers } from '@/utils/audio'
@@ -51,7 +52,7 @@ const voiceName = computed(() => {
 const resumeSummary = computed(() => resumeName.value || '未选择')
 const isSpeaking = computed(() => state.value === 'speaking')
 
-let client: OmniRealtimeClient | null = null
+let client: VoiceSocket | null = null
 let recorder: Awaited<ReturnType<typeof createRecorder>> | null = null
 let player: PcmPlayer | null = null
 
@@ -136,6 +137,16 @@ async function startInterview() {
     ElMessage.warning('请先在工作台「模型配置」中填写语音 API Key，或在 frontend/.env.local 中设置 VITE_ALIYUN_APIKEY')
     return
   }
+  const workspaceId = getVoiceWorkspaceId()
+  if (!workspaceId) {
+    ElMessage.warning('请先在工作台「模型配置」中填写百炼业务空间 ID（形如 ws-xxxxxxxx）')
+    return
+  }
+  const token = localStorage.getItem('token') || ''
+  if (!token) {
+    ElMessage.warning('登录状态已失效，请重新登录')
+    return
+  }
 
   disconnected.value = false
   manualClose = false
@@ -143,11 +154,12 @@ async function startInterview() {
 
   player?.unlock()
 
-  // 向后端请求编排好的系统提示词（方向 id + 简历 id，简历正文由后端读取）
+  // 向后端请求编排好的系统提示词（方向 id + 简历 id + 自定义 JD，简历正文由后端读取）
   statusText.value = '正在编排面试题目…'
   let instructions = ''
   try {
-    const vo = await buildInterviewPrompt(directionId.value || 'general', resumeId.value || null)
+    const customJd = sessionStorage.getItem('interview_custom_jd') || ''
+    const vo = await buildInterviewPrompt(directionId.value || 'general', resumeId.value || null, customJd)
     if (vo && vo.instructions) {
       instructions = vo.instructions
       // 用后端返回的权威名称覆盖摘要
@@ -167,15 +179,15 @@ async function startInterview() {
   clearWatchdogs()
   startTimer()
 
-  client = new OmniRealtimeClient({
-    onState: (s) => {
-      state.value = s
-      if (s === 'closed' && !manualClose && !disconnected.value) {
-        resetInterview('连接已关闭')
-      }
+  client = new VoiceSocket({
+    onReady: () => {
+      state.value = 'connected'
+      statusText.value = '连接成功，AI 面试官正在准备提问'
     },
-    onStatus: (text) => { statusText.value = text },
-    onText: (delta) => {
+    onAssistantStart: () => {
+      currentMessage = ''
+    },
+    onAssistantText: (delta) => {
       transcript.value += delta
       currentMessage += delta
       if (replyWatchdog) { clearTimeout(replyWatchdog); replyWatchdog = null }
@@ -191,9 +203,24 @@ async function startInterview() {
       currentMessage = ''
       if (question) aiMessages.push(question)
     },
+    onThinking: () => {
+      state.value = 'thinking'
+      statusText.value = 'AI 面试官正在思考…'
+    },
     onError: (message) => resetInterview(message),
+    onClose: () => {
+      if (!manualClose && !disconnected.value) {
+        resetInterview('连接已关闭')
+      }
+    },
   })
-  client.connect(apiKey, instructions)
+  client.connect(token, {
+    apiKey,
+    workspaceId,
+    model: DEFAULT_OMNI_MODEL,
+    voice: getVoice(),
+    instructions,
+  })
 }
 
 /** 点击麦克风：开始录音 / 结束录音并提交 */
@@ -253,7 +280,7 @@ const recorderHandlers: RecorderHandlers = {
     if (disconnected.value || finished.value) return
     statusText.value = `已上传录音（${chunks} 块），等待回复…`
     armReplyWatchdog()
-    client.commitAudio()
+    client.commit()
   },
   onError: (message) => {
     micOn.value = false

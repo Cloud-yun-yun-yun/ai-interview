@@ -17,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 public class JwtUtil {
 
     private static final String CLAIM_USER_ID = "userId";
+    /** 标准 sub 声明，便于与 TS 版（express）共用同一枚 token */
+    private static final String CLAIM_SUB = "sub";
 
     @Value("${jwt.secret}")
     private String secret;
@@ -33,6 +35,7 @@ public class JwtUtil {
         long now = System.currentTimeMillis();
         return JWT.create()
                 .setPayload(CLAIM_USER_ID, userId)
+                .setPayload(CLAIM_SUB, String.valueOf(userId))
                 .setIssuedAt(new Date(now))
                 .setExpiresAt(new Date(now + TimeUnit.DAYS.toMillis(expirationDays)))
                 .setKey(key())
@@ -48,7 +51,11 @@ public class JwtUtil {
             }
             // verify() 只验签名，有效期需单独校验
             JWTValidator.of(jwt).validateDate();
+            // Java 版签 userId，TS 版签 sub；两者都认，实现一次登录两边通用
             Object uid = jwt.getPayload(CLAIM_USER_ID);
+            if (uid == null) {
+                uid = jwt.getPayload(CLAIM_SUB);
+            }
             return uid == null ? null : Long.valueOf(uid.toString());
         } catch (Exception e) {
             return null;

@@ -1,0 +1,359 @@
+/**
+ * 全局黑夜模式覆盖层
+ * ---------------------------------------------------------------------------
+ * 背景：各页面 <style scoped> 里硬编码了大量白色 / 浅灰 / 深色文字，
+ *       scoped 选择器带 [data-v-xxx] 属性，仅靠 html.dark + EP 官方 css-vars
+ *       无法覆盖，导致只有侧栏变黑、主内容区仍是一片白。
+ * 方案：本文件在 main.ts 中最后引入，统一用 html.dark 前缀 + !important
+ *       压过组件内硬编码色值；白天模式（html 无 .dark）完全不生效、零改动。
+ * 配色：取自目标设计稿的偏蓝深灰
+ *       #0f172b 侧栏/最底层   #131c30 主背景   #1d293d 卡片/表头
+ *       #243248 悬浮/输入层   #2c3a52 边框
+ *       #e6ebf5 主文字  #c3cddd 正文  #94a3bb 次要  #7e8ca6 弱化
+ */
+
+/* ============ 1. 主题变量：接管 Element Plus 官方暗色（纯黑系）为蓝灰系 ============ */
+html.dark {
+  --el-bg-color-page: #0f172b;
+  --el-bg-color: #1d293d;
+  --el-bg-color-overlay: #1d293d;
+  --el-fill-color-blank: #1d293d;
+  --el-fill-color: #243248;
+  --el-fill-color-light: #223047;
+  --el-fill-color-lighter: #1e2c42;
+  --el-fill-color-extra-light: #1a2740;
+  --el-fill-color-dark: #2c3b55;
+  --el-fill-color-darker: #354765;
+  --el-text-color-primary: #e6ebf5;
+  --el-text-color-regular: #c3cddd;
+  --el-text-color-secondary: #94a3bb;
+  --el-text-color-placeholder: #7e8ca6;
+  --el-text-color-disabled: #63718c;
+  --el-border-color: #33435e;
+  --el-border-color-light: #2c3a52;
+  --el-border-color-lighter: #26364e;
+  --el-border-color-extra-light: #1f2e46;
+  --el-border-color-dark: #3c4d6a;
+  --el-border-color-darker: #465877;
+  --el-mask-color: rgba(6, 12, 24, 0.72);
+  --el-mask-color-extra-light: rgba(6, 12, 24, 0.35);
+  --el-box-shadow: 0 12px 32px 4px rgba(0, 0, 0, 0.36), 0 8px 20px rgba(0, 0, 0, 0.3);
+  --el-box-shadow-light: 0 0 12px rgba(0, 0, 0, 0.3);
+  --el-box-shadow-lighter: 0 0 6px rgba(0, 0, 0, 0.3);
+  /* 主色系保持项目紫 #626aef（官方暗色会回落成默认蓝 #409eff，这里拉回来） */
+  --el-color-primary: #626aef;
+  --el-color-primary-light-3: #7c83f5;
+  --el-color-primary-light-5: #9197f4;
+  --el-color-primary-light-7: rgba(98, 106, 239, 0.28);
+  --el-color-primary-light-8: rgba(98, 106, 239, 0.18);
+  --el-color-primary-light-9: rgba(98, 106, 239, 0.12);
+  --el-color-primary-dark-2: #4e55bf;
+}
+
+/* EP 组件级变量补充 */
+html.dark .el-menu {
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: #c3cddd;
+  --el-menu-hover-bg-color: #243248;
+  --el-menu-active-color: #a5b4fc;
+  background-color: transparent !important;
+}
+html.dark .el-table {
+  --el-table-bg-color: #1d293d;
+  --el-table-tr-bg-color: #1d293d;
+  --el-table-header-bg-color: #1d293d;
+  --el-table-header-text-color: #c3cddd;
+  --el-table-text-color: #c3cddd;
+  --el-table-border-color: #2c3a52;
+  --el-table-row-hover-bg-color: #243248;
+  --el-table-current-row-bg-color: #243248;
+  --el-table-fixed-box-shadow: 0 0 10px rgba(0, 0, 0, 0.25);
+}
+html.dark .el-dialog,
+html.dark .el-message-box,
+html.dark .el-popper.is-light,
+html.dark .el-card {
+  background-color: #1d293d !important;
+  border-color: #2c3a52 !important;
+  color: #c3cddd !important;
+}
+html.dark .el-popper.is-dark {
+  background: #243248 !important;
+  color: #e6ebf5 !important;
+}
+html.dark .el-input__wrapper,
+html.dark .el-textarea__inner,
+html.dark .el-select__wrapper {
+  background-color: #243248 !important;
+  box-shadow: 0 0 0 1px #2c3a52 inset !important;
+  color: #e6ebf5 !important;
+}
+html.dark .el-input__inner,
+html.dark .el-textarea__inner { color: #e6ebf5 !important; }
+html.dark .el-input__inner::placeholder,
+html.dark .el-textarea__inner::placeholder { color: #7e8ca6 !important; }
+html.dark .el-upload-dragger {
+  background-color: #243248 !important;
+  border-color: #33435e !important;
+}
+html.dark .el-dialog__title,
+html.dark .el-message-box__title,
+html.dark .el-message-box__message { color: #e6ebf5 !important; }
+html.dark .el-message-box__status { color: #e6ebf5 !important; }
+/* 全局 style.css 里定义的白色毛玻璃 ElMessage */
+html.dark .el-message.el-message--success,
+html.dark .el-message.el-message--error,
+html.dark .el-message.el-message--warning,
+html.dark .el-message.el-message--info {
+  --el-message-bg-color: rgba(29, 41, 61, 0.88);
+  --el-message-border-color: rgba(255, 255, 255, 0.08);
+  --el-message-text-color: #e6ebf5;
+}
+html.dark .el-message__content { color: #e6ebf5 !important; }
+html.dark .el-loading-mask { background-color: rgba(15, 23, 43, 0.75) !important; }
+html.dark .el-empty__description p { color: #94a3bb !important; }
+html.dark .el-tabs__item { color: #94a3bb !important; }
+html.dark .el-pagination { --el-pagination-bg-color: #243248; color: #c3cddd !important; }
+
+/* ============ 2. 布局层 InterviewLayout ============ */
+html.dark .app-wrapper { background-color: #0f172b !important; }
+html.dark .common-layout {
+  background-color: #131c30 !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35) !important;
+}
+html.dark .aside-layout {
+  background-color: #0f172b !important;
+  border-right-color: #2c3a52 !important;
+}
+html.dark .main-layout { background-color: #131c30 !important; }
+html.dark .sidebar-toggle,
+html.dark .home-fab {
+  background-color: #1d293d !important;
+  border-color: #2c3a52 !important;
+  color: #a5b4fc !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
+}
+html.dark .sidebar-toggle:hover,
+html.dark .home-fab:hover { background-color: #243248 !important; }
+
+/* ============ 3. 侧栏 Sidebar ============ */
+html.dark .my-aside { background-color: #0f172b !important; }
+html.dark .sidebar-icon { background-color: rgba(98, 106, 239, 0.2) !important; }
+html.dark .my-menu .el-menu-item { color: #c3cddd !important; }
+html.dark .my-menu .el-menu-item.is-active {
+  background-color: rgba(98, 106, 239, 0.2) !important;
+  color: #a5b4fc !important;
+}
+html.dark .my-menu .el-menu-item:hover { background-color: #243248 !important; }
+html.dark .sidebar-footer { border-top-color: #2c3a52 !important; }
+html.dark .side-icon-btn { color: #94a3bb !important; }
+html.dark .side-icon-btn:hover { color: #a5b4fc !important; }
+
+/* ============ 4. 通用组件 ManagePage ============ */
+html.dark .manage-header { background-color: #1d293d !important; }
+html.dark .manage-page .title { color: #e6ebf5 !important; }
+html.dark .manage-page .sub-title { color: #94a3bb !important; }
+html.dark .manage-table th.el-table__cell {
+  color: #c3cddd !important;
+  background-color: #1d293d !important;
+}
+html.dark .manage-table .el-table__body td.el-table__cell { color: #c3cddd !important; }
+html.dark .manage-table::before,
+html.dark .el-table__inner-wrapper::before { background-color: #2c3a52 !important; }
+
+/* ============ 5. 通用上传页 FileUploadPage ============ */
+html.dark .page-container { background-color: #131c30 !important; }
+html.dark .page-container .title { color: #e6ebf5 !important; }
+html.dark .page-container .subtitle { color: #94a3bb !important; }
+html.dark .page-container .card {
+  background: #1d293d !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28) !important;
+}
+html.dark .upload-icon-box { background: #243248 !important; color: #94a3bb !important; }
+html.dark .choose-main { color: #e6ebf5 !important; }
+html.dark .choose-tip { color: #7e8ca6 !important; }
+html.dark .file-icon { background: rgba(98, 106, 239, 0.2) !important; color: #a5b4fc !important; }
+html.dark .file-icon.done { background: rgba(34, 160, 107, 0.18) !important; color: #5fd39e !important; }
+html.dark .preview-item { background: #243248 !important; }
+html.dark .preview-name { color: #e6ebf5 !important; }
+html.dark .preview-size { color: #94a3bb !important; }
+html.dark .remove-btn { background: rgba(245, 108, 108, 0.18) !important; color: #f78989 !important; }
+html.dark .remove-btn:hover { background: rgba(245, 108, 108, 0.3) !important; }
+html.dark .back-btn {
+  background: #1d293d !important;
+  color: #c3cddd !important;
+  border-color: #2c3a52 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+}
+html.dark .back-btn:hover {
+  color: #a5b4fc !important;
+  border-color: #626aef !important;
+  background: #243248 !important;
+}
+
+/* ============ 6. 模型配置弹窗 ModelConfigDialog ============ */
+html.dark .field-label { color: #c3cddd !important; }
+html.dark .readonly-item { background: #243248 !important; }
+html.dark .readonly-label { color: #94a3bb !important; }
+html.dark .readonly-value { color: #e6ebf5 !important; }
+html.dark .field-tip { color: #7e8ca6 !important; }
+html.dark .guide-title { color: #e6ebf5 !important; }
+html.dark .guide-steps { color: #c3cddd !important; }
+html.dark .guide-tip { background: rgba(230, 162, 60, 0.12) !important; color: #e8bb78 !important; }
+html.dark .help-btn { color: #94a3bb !important; }
+html.dark .help-btn:hover { background: rgba(98, 106, 239, 0.16) !important; }
+
+/* ============ 7. 工作台 dashboard ============ */
+html.dark .card {
+  background-color: #1d293d !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25) !important;
+}
+html.dark .card-head h3 { color: #e6ebf5 !important; }
+html.dark .icon-blue { background-color: rgba(74, 144, 226, 0.16) !important; color: #7ab5f5 !important; }
+html.dark .icon-purple { background-color: rgba(98, 106, 239, 0.2) !important; color: #a5b4fc !important; }
+html.dark .icon-green { background-color: rgba(34, 160, 107, 0.16) !important; color: #5fd39e !important; }
+html.dark .card-desc { color: #94a3bb !important; }
+html.dark .upload-text { color: #c3cddd !important; }
+html.dark .upload-tip { color: #7e8ca6 !important; }
+html.dark .config-item,
+html.dark .stat-item { background-color: #243248 !important; }
+html.dark .config-label,
+html.dark .key-status,
+html.dark .stat-label { color: #94a3bb !important; }
+html.dark .config-value,
+html.dark .stat-value { color: #e6ebf5 !important; }
+html.dark .config-locked { color: #94a3bb !important; }
+html.dark .config-locked .el-icon { color: #7e8ca6 !important; }
+html.dark .provider-tag { background: rgba(98, 106, 239, 0.2) !important; color: #a5b4fc !important; }
+html.dark .quick-card {
+  background-color: #1d293d !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25) !important;
+}
+html.dark .quick-icon { background-color: rgba(98, 106, 239, 0.2) !important; color: #a5b4fc !important; }
+html.dark .quick-icon.voice { background-color: rgba(34, 160, 107, 0.16) !important; color: #5fd39e !important; }
+html.dark .quick-text strong { color: #e6ebf5 !important; }
+html.dark .quick-text small { color: #94a3bb !important; }
+html.dark .quick-arrow { color: #7e8ca6 !important; }
+html.dark .welcome-card { box-shadow: 0 8px 24px rgba(98, 106, 239, 0.22) !important; }
+
+/* ============ 8. 面试准备 interviewPrepare ============ */
+html.dark .head-icon { background: rgba(98, 106, 239, 0.2) !important; color: #a5b4fc !important; }
+html.dark .page-head h1 { color: #e6ebf5 !important; }
+html.dark .page-head p { color: #94a3bb !important; }
+html.dark .panel {
+  background: #1d293d !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25) !important;
+}
+html.dark .section-title { color: #c3cddd !important; }
+html.dark .optional { background: rgba(98, 106, 239, 0.2) !important; color: #a5b4fc !important; }
+html.dark .option-card,
+html.dark .voice-card {
+  background: #1d293d !important;
+  border-color: #2c3a52 !important;
+}
+html.dark .option-card:hover,
+html.dark .voice-card:hover { border-color: #626aef !important; }
+html.dark .option-card.active,
+html.dark .voice-card.active {
+  background: rgba(98, 106, 239, 0.12) !important;
+  border-color: #626aef !important;
+  box-shadow: 0 2px 10px rgba(98, 106, 239, 0.18) !important;
+}
+html.dark .option-text strong,
+html.dark .voice-card strong { color: #e6ebf5 !important; }
+html.dark .option-text small,
+html.dark .voice-card small { color: #94a3bb !important; }
+
+/* ============ 9. 知识库对话 kbChat ============ */
+html.dark .side-panel,
+html.dark .chat-panel {
+  background-color: #1d293d !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28) !important;
+}
+html.dark .panel-header { border-bottom-color: #2c3a52 !important; }
+html.dark .panel-title { color: #e6ebf5 !important; }
+html.dark .panel-add {
+  background-color: rgba(98, 106, 239, 0.2) !important;
+  color: #a5b4fc !important;
+}
+html.dark .panel-add:hover { background-color: rgba(98, 106, 239, 0.34) !important; }
+html.dark .memory-item:hover,
+html.dark .kb-item:hover { background-color: #243248 !important; }
+html.dark .memory-item.active,
+html.dark .kb-item.active { background-color: rgba(98, 106, 239, 0.18) !important; }
+html.dark .memory-icon,
+html.dark .kb-icon {
+  background-color: rgba(98, 106, 239, 0.2) !important;
+  color: #a5b4fc !important;
+}
+html.dark .memory-item.active .memory-icon,
+html.dark .kb-item.active .kb-icon { background-color: #626aef !important; color: #fff !important; }
+html.dark .memory-title,
+html.dark .kb-name { color: #e6ebf5 !important; }
+html.dark .memory-time,
+html.dark .kb-count { color: #7e8ca6 !important; }
+html.dark .memory-delete { color: #7e8ca6 !important; }
+html.dark .memory-delete:hover {
+  color: #f78989 !important;
+  background-color: rgba(245, 108, 108, 0.16) !important;
+}
+html.dark .empty-hint { color: #7e8ca6 !important; }
+html.dark .in-message-content {
+  background-color: #243248 !important;
+  color: #e6ebf5 !important;
+}
+html.dark .content-answer { background-color: #0f172b !important; }
+html.dark .answer-input .el-textarea__inner {
+  background-color: #1d293d !important;
+  border-color: #2c3a52 !important;
+  color: #e6ebf5 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+}
+html.dark .answer-input .el-textarea__inner:focus {
+  box-shadow: 0 0 0 2px rgba(98, 106, 239, 0.3) !important;
+}
+
+/* ============ 10. 登录 / 注册 ============ */
+html.dark .total { background-color: #0f172b !important; }
+html.dark .login-box,
+html.dark .register-box {
+  background: #1d293d !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35) !important;
+}
+html.dark .login-box .title,
+html.dark .register-box .title { color: #e6ebf5 !important; }
+html.dark .register-text,
+html.dark .login-text { color: #94a3bb !important; }
+
+/* ============ 11. 语音面试考试页 voiceInterviewExam ============ */
+html.dark .voice-page {
+  background: linear-gradient(180deg, #101a2e 0%, #131c30 45%, #16223a 100%) !important;
+  color: #e6ebf5 !important;
+}
+html.dark .page-title,
+html.dark .status { color: #e6ebf5 !important; }
+html.dark .avatar {
+  background: #1d293d !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35) !important;
+}
+html.dark .timer { color: #94a3bb !important; }
+html.dark .config-summary {
+  background: rgba(29, 41, 61, 0.88) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3) !important;
+}
+html.dark .summary-row { color: #94a3bb !important; }
+html.dark .transcript {
+  background: rgba(29, 41, 61, 0.88) !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28) !important;
+}
+html.dark .transcript-text { color: #e6ebf5 !important; }
+html.dark .transcript-placeholder { color: #7e8ca6 !important; }
+html.dark .mic-btn { background: #1d293d !important; color: #94a3bb !important; }
+html.dark .mic-on { background: rgba(98, 106, 239, 0.3) !important; color: #a5b4fc !important; }
+html.dark .start-btn-disabled,
+html.dark .start-btn:disabled { background: #2c3a52 !important; color: #7e8ca6 !important; }
+
+/* ============ 12. 其余零散次要文字 ============ */
+html.dark .name-with-icon .el-icon { color: #94a3bb !important; }
+html.dark .status-text-wrapper { color: #c3cddd !important; }
+html.dark .el-form-item__label { color: #c3cddd !important; }

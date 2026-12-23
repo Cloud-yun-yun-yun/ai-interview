@@ -2,11 +2,12 @@
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import {
-  Delete, Document, Reading, Loading, CircleCheck, CircleClose
+  Delete, Document, Reading, Loading, CircleCheck, CircleClose, Refresh
 } from "@element-plus/icons-vue";
 import {
   getKnowledgeBaseList,
   deleteKnowledgeBase,
+  revectorizeKnowledgeBase,
   type KnowledgeBaseVO,
   type AsyncTaskStatus
 } from "@/api/business";
@@ -27,6 +28,20 @@ const vectorStatusMap: Record<AsyncTaskStatus, { icon: any; text: string; color:
   COMPLETED: { icon: CircleCheck, text: '已就绪', color: '#67c23a' },
   FAILED: { icon: CircleClose, text: '失败', color: '#f56c6c' },
 };
+
+/** 重新向量化：用当前模型配置里的嵌入模型重跑一遍，状态会回到「准备中」再变「已就绪」 */
+const handleRevectorize = async (row: KnowledgeBaseVO) => {
+  if (['PENDING', 'PROCESSING'].includes(row.vectorStatus)) return;
+  try {
+    await revectorizeKnowledgeBase(row.id);
+    ElMessage.success('已开始重新向量化');
+    row.vectorStatus = 'PENDING';
+    startPolling();
+  } catch (e: any) {
+    ElMessage.error(e?.message || '重新向量化失败');
+    console.error('重新向量化失败:', e);
+  }
+}
 
 const handleDelete = async (kbId: number) => {
   try {
@@ -134,6 +149,16 @@ onBeforeUnmount(stopPolling);
 
       <el-table-column label="操作" min-width="100" fixed="right" align="center">
         <template #default="scope">
+          <el-tooltip content="重新向量化" placement="top">
+            <el-button
+                link
+                :icon="Refresh"
+                aria-label="重新向量化"
+                class="revectorize-btn"
+                :disabled="['PENDING', 'PROCESSING'].includes(scope.row.vectorStatus)"
+                @click.stop="handleRevectorize(scope.row)"
+            />
+          </el-tooltip>
           <el-button type="danger" link :icon="Delete" @click.stop="handleDelete(scope.row.id)">删除</el-button>
         </template>
       </el-table-column>
@@ -159,6 +184,10 @@ onBeforeUnmount(stopPolling);
 }
 .is-loading {
   animation: rotating 2s linear infinite;
+}
+.revectorize-btn {
+  color: #626aef;
+  margin-right: 6px;
 }
 @keyframes rotating {
   from { transform: rotate(0deg); }

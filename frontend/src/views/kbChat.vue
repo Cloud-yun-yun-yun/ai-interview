@@ -6,12 +6,12 @@ import {
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getRagSessions, createRagSession, getRagSessionMessages, saveRagMessage,
+  getRagSessions, createRagSession, getRagSessionMessages,
   deleteRagSession, getKnowledgeBaseList,
   type RagChatSessionVO, type KnowledgeBaseVO
 } from '@/api/business'
 import { askAi } from '@/utils/aiChat'
-import { getApiKey } from '@/utils/chatConfig'
+import { hasChatApiKey, hasEmbeddingConfig } from '@/utils/chatConfig'
 
 const route = useRoute()
 const router = useRouter()
@@ -179,12 +179,16 @@ onMounted(async () => {
   await loadMessages(activeSessionId.value)
 })
 
-/** 提交回答：建会话 -> 落库用户消息 -> 调 AI 流式渲染 -> 落库助手消息 */
+/** 提交回答：建会话 -> 后端检索 + 调模型（SSE 流式）-> 前后端各自落库 */
 async function handleSubmit() {
   const text = answerText.value.trim()
   if (!text || sending.value) return
-  if (!getApiKey()) {
+  if (!hasChatApiKey()) {
     ElMessage.warning('尚未配置 API Key，请先在控制台填写并保存后再开始对话')
+    return
+  }
+  if (selectedKbId.value != null && !hasEmbeddingConfig()) {
+    ElMessage.warning('已选择知识库，请先在控制台填写嵌入模型的 API Key')
     return
   }
   answerText.value = ''
@@ -199,9 +203,8 @@ async function handleSubmit() {
       await loadSessions()
     }
 
-    // 用户消息先上屏并落库
+    // 用户消息先上屏（落库由后端流式接口完成）
     messages.value.push({ role: 'user', content: text })
-    await saveRagMessage(sessionId, 'user', text)
     await scrollToBottom()
 
     // 先放一个空的 AI 气泡，随后把流式 token 逐步追加进去
@@ -221,9 +224,8 @@ async function handleSubmit() {
       }
     )
 
-    // 流式结束，兜底写入完整回答并落库
-    aiMessage.content = answer
-    await saveRagMessage(sessionId, 'assistant', answer)
+    // 流式结束，兜底对齐完整回答（助手消息由后端落库）
+    if (answer) aiMessage.content = answer
     await scrollToBottom()
 
     // 刷新会话列表（首条消息会自动生成标题），并让 URL 带上 sessionId 以便刷新恢复
@@ -231,7 +233,7 @@ async function handleSubmit() {
     if (!activeSessionId.value) {
       await router.push({ path: '/backend/kbChat', query: { sessionId } })
     }
-  } catch (e) {
+  } catch (e: any) {
     // 失败：移除可能已创建的空 AI 气泡，输入还原，避免丢失用户内容
     if (messages.value.length && messages.value[messages.value.length - 1].role === 'ai'
         && !messages.value[messages.value.length - 1].content) {
@@ -239,6 +241,7 @@ async function handleSubmit() {
     }
     if (!answerText.value) answerText.value = text
     console.error('AI 对话失败', e)
+    ElMessage.error(e?.message || 'AI 对话失败，请稍后重试')
   } finally {
     sending.value = false
   }

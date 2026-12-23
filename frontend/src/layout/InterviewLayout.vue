@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Expand, Fold, House } from '@element-plus/icons-vue'
 import Sidebar from "../components/Sidebar.vue";
@@ -7,28 +7,12 @@ import Sidebar from "../components/Sidebar.vue";
 const router = useRouter()
 const collapsed = ref(true)
 
-/* 全屏状态：既调浏览器原生全屏，又让应用窗口（默认 75%/85%）撑满整个屏幕 */
+/* 全屏状态：仅让应用窗口（默认 75%/85%）撑满浏览器可视区域，不调用浏览器原生全屏 */
 const isFullscreen = ref(false)
 
-const toggleFullscreen = async () => {
-  try {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen()
-    } else {
-      await document.documentElement.requestFullscreen()
-    }
-  } catch {
-    // 浏览器不支持或被拒绝时，退化为仅把应用窗口撑满
-    isFullscreen.value = !isFullscreen.value
-  }
+const toggleFullscreen = () => {
+  isFullscreen.value = !isFullscreen.value
 }
-
-/* Esc 退出原生全屏时同步状态，窗口同时缩回 75%/85% */
-const onFullscreenChange = () => {
-  isFullscreen.value = !!document.fullscreenElement
-}
-onMounted(() => document.addEventListener('fullscreenchange', onFullscreenChange))
-onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscreenChange))
 </script>
 <template>
   <!-- 新增一个全屏的外层背景 -->
@@ -95,7 +79,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', onFullscr
   transition: width 0.3s ease, height 0.3s ease, border-radius 0.3s ease;
 }
 
-/* 全屏展开：窗口从 75%/85% 撑满整个屏幕 */
+/* 全屏展开：窗口从 75%/85% 撑满浏览器可视区域 */
 .common-layout.is-fullscreen {
   width: 100%;
   height: 100%;

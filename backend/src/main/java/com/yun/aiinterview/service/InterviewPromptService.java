@@ -92,6 +92,12 @@ public class InterviewPromptService {
         }
         sb.append(outline);
 
+        // 自定义 JD：把候选人粘贴的岗位描述追加到提示词，作为本场提问依据
+        String jdText = dto.getJdText() == null ? "" : dto.getJdText().trim();
+        if (direction == InterviewDirection.CUSTOM && !jdText.isEmpty()) {
+            sb.append("\n\n【目标岗位 JD】\n").append(jdText);
+        }
+
         String resumeName = "";
         Long resumeId = dto.getResumeId();
         if (resumeId != null) {

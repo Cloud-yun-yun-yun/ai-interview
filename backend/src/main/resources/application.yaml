@@ -13,25 +13,13 @@ spring:
       max-file-size: 100MB
       max-request-size: 100MB
 
-  ai:
-    openai:
-      api-key: ${ALIYUN_APIKEY}
-      base-url: https://ws-snlscsj5heo4kuyy.cn-beijing.maas.aliyuncs.com/compatible-mode
-      # 后端只做向量化，仅保留嵌入模型；对话大模型由前端用用户自己的 Key 直连
-      embedding:
-        options:
-          model: qwen3.7-text-embedding-flash
-          dimensions: 1024
-    #向量数据库
-    vectorstore:
-      pgvector:
-        dimensions: 1024
-        index-type: HNSW
-        distance-type: COSINE_DISTANCE
-        initialize-schema: false
+# 模型调用说明：
+# 对话模型、嵌入模型（Base URL / API Key / 模型名）全部由前端在请求里传入，
+# 后端只做代理请求，不读取环境变量、不写死任何厂商或 Key。
 # JWT 鉴权：密钥写死在配置中（本地开发足够；生产建议改用环境变量覆盖）
 jwt:
-  secret: yun-interview-jwt-secret-key-2026-local-dev-only
+  # 与 TS 版（express）保持同一密钥，实现一次登录两端通用；可用环境变量 JWT_SECRET 覆盖
+  secret: ${JWT_SECRET:ai-interview-local-dev-secret-change-me}
   expiration-days: 7
 
 mybatis-plus:

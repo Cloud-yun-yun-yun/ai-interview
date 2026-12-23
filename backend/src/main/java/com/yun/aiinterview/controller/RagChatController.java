@@ -1,23 +1,23 @@
 package com.yun.aiinterview.controller;
 
 import com.yun.aiinterview.pojo.dto.CreateRagSessionDTO;
-import com.yun.aiinterview.pojo.dto.RagContextRequest;
-import com.yun.aiinterview.pojo.dto.SaveRagMessageDTO;
+import com.yun.aiinterview.pojo.dto.RagChatStreamRequest;
 import com.yun.aiinterview.pojo.vo.RagChatMessageVO;
 import com.yun.aiinterview.pojo.vo.RagChatSessionVO;
-import com.yun.aiinterview.pojo.vo.RagContextVO;
 import com.yun.aiinterview.result.Result;
 import com.yun.aiinterview.service.RagChatSessionService;
-import com.yun.aiinterview.service.RagQueryService;
+import com.yun.aiinterview.service.RagChatStreamService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
 /**
  * 知识库对话接口。
- * AI 推理由前端用用户自己的 Key 直连阿里云，本控制器只管会话、记忆与 RAG 上下文。
+ * AI 推理：后端检索 + 拼提示词 + 代理调用模型（SSE 流式回推），模型配置全部由前端传入。
  */
 @RestController
 @RequestMapping("/api/rag")
@@ -25,7 +25,7 @@ import java.util.List;
 public class RagChatController {
 
     private final RagChatSessionService sessionService;
-    private final RagQueryService ragQueryService;
+    private final RagChatStreamService streamService;
 
     @PostMapping("/sessions")
     public Result<RagChatSessionVO> createSession(@Valid @RequestBody CreateRagSessionDTO dto) {
@@ -60,16 +60,12 @@ public class RagChatController {
         return Result.success(sessionService.listMessages(sessionId));
     }
 
-    @PostMapping("/sessions/{sessionId}/messages")
-    public Result<Void> saveMessage(@PathVariable String sessionId,
-                                    @Valid @RequestBody SaveRagMessageDTO dto) {
-        sessionService.saveMessage(sessionId, dto.getRole(), dto.getContent());
-        return Result.success();
-    }
-
-    /** 组装 RAG 上下文（检索片段 + 历史记忆），前端拿 messages 直连阿里云 */
-    @PostMapping("/context")
-    public Result<RagContextVO> buildContext(@Valid @RequestBody RagContextRequest request) {
-        return Result.success(ragQueryService.buildContext(request));
+    /**
+     * 一轮问答：后端检索 + 拼提示词 + 代理调用对话模型，SSE 流式返回。
+     * 请求体带 chatModel / embeddingModel，前端不落库任何模型配置。
+     */
+    @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chatStream(@RequestBody RagChatStreamRequest request) {
+        return streamService.stream(request);
     }
 }

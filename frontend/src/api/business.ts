@@ -1,4 +1,5 @@
 import service, { type SilentConfig } from '@/utils/request'
+import { getEmbeddingPayload } from '@/utils/chatConfig'
 
 // ==================== 简历（轻量化：上传 / 列表 / 删除） ====================
 
@@ -33,9 +34,20 @@ export function deleteResume(resumeId: number) {
 
 // ==================== 知识库（上传 / 列表 / 删除） ====================
 
+/**
+ * 上传知识库：向量化用的嵌入模型配置由前端随文件一起传，后端不存任何模型配置。
+ */
 export function uploadKnowledgeBase(file: File, config?: SilentConfig) {
+    const embedding = getEmbeddingPayload()
+    if (!embedding.apiKey || !embedding.apiKey.trim()) {
+        return Promise.reject(new Error('缺少嵌入模型配置：请先在模型配置里填写嵌入模型的 API Key'))
+    }
     const formData = new FormData()
     formData.append('file', file)
+    formData.append('embeddingBaseUrl', embedding.baseUrl)
+    formData.append('embeddingApiKey', embedding.apiKey)
+    formData.append('embeddingModel', embedding.model)
+    formData.append('embeddingDimensions', String(embedding.dimensions ?? 1024))
     return service.post('/api/kbs/upload', formData, {
         headers: {
             'Content-Type': 'multipart/form-data'
@@ -58,6 +70,17 @@ export function getKnowledgeBaseList() {
 
 export function deleteKnowledgeBase(kbId: number) {
     return service.delete(`/api/kbs/${kbId}`) as any
+}
+
+/**
+ * 重新向量化：把当前配置里的嵌入模型发给后端，用库里已存正文重跑分块 + 向量化。
+ */
+export function revectorizeKnowledgeBase(kbId: number) {
+    const embedding = getEmbeddingPayload()
+    if (!embedding.apiKey || !embedding.apiKey.trim()) {
+        return Promise.reject(new Error('缺少嵌入模型配置：请先在模型配置里填写嵌入模型的 API Key'))
+    }
+    return service.post(`/api/kbs/${kbId}/revectorize`, embedding) as any
 }
 
 // ==================== 语音面试（接口保留，视图暂用假数据，后续复用） ====================
@@ -86,11 +109,12 @@ export interface InterviewPromptVO {
     resumeName: string;
 }
 
-/** 编排面试系统提示词：只传方向 id + 简历 id，简历正文与历史记忆由后端读取拼接 */
-export function buildInterviewPrompt(directionId: string, resumeId?: number | string | null) {
+/** 编排面试系统提示词：传方向 id + 简历 id + 自定义 JD，简历正文与历史记忆由后端读取拼接 */
+export function buildInterviewPrompt(directionId: string, resumeId?: number | string | null, jdText?: string) {
     return service.post<InterviewPromptVO>('/api/interview/prompt', {
         directionId,
-        resumeId: resumeId || null
+        resumeId: resumeId || null,
+        jdText: jdText || null
     }) as any
 }
 
@@ -168,11 +192,6 @@ export function createRagSession(dto: CreateRagSessionDTO) {
 /** 会话消息历史 */
 export function getRagSessionMessages(sessionId: string) {
     return service.get<RagChatMessageVO[]>(`/api/rag/sessions/${sessionId}/messages`) as any
-}
-
-/** 保存一条消息（user / assistant） */
-export function saveRagMessage(sessionId: string, role: 'user' | 'assistant', content: string) {
-    return service.post<void>(`/api/rag/sessions/${sessionId}/messages`, { role, content }) as any
 }
 
 /** 删除会话 */

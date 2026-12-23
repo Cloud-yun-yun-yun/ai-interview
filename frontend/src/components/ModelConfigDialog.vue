@@ -1,32 +1,42 @@
 <script setup lang="ts">
 /**
- * 统一模型配置弹窗。
- * 上半部分：文本对话配置（厂商 / Base URL / API Key / 文本模型，随厂商联动，每家两种模型）。
- * 下半部分：语音面试配置（暂只支持阿里云，面试模型与音色锁死，仅 Key 可填 + 申请指引）。
- * 不含温度、嵌入向量化模型。
+ * 统一模型配置弹窗（全部存浏览器 localStorage，随请求发给后端，不落库）。
+ * 三段：
+ *   1. 文本对话：厂商（阿里云百炼 / DeepSeek）/ Base URL / API Key / 文本模型
+ *   2. 嵌入模型：Base URL / API Key / 模型名（知识库向量化与检索用）
+ *   3. 语音面试：API Key / 百炼业务空间 ID（模型锁死 qwen3.8-omni-flash-realtime，音色在面试准备页选）
+ * 不含温度等无关配置。
  */
 import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  Key, Cpu, Headset, QuestionFilled, Link as LinkIcon, Lock
+  Key, Cpu, Headset, QuestionFilled, Link as LinkIcon, Lock, DataLine
 } from '@element-plus/icons-vue'
 import {
   PROVIDER_PRESETS, getProvider, setProvider,
   getBaseUrl, setBaseUrl, getApiKey, setApiKey, getModelName, setModelName,
-  getVoiceApiKey, setVoiceApiKey, hasVoiceApiKeyConfigured,
-  getVoice, VOICE_PRESETS
+  getEmbeddingBaseUrl, setEmbeddingBaseUrl, getEmbeddingApiKey, setEmbeddingApiKey,
+  getEmbeddingModel, setEmbeddingModel,
+  getVoiceApiKey, setVoiceApiKey, getVoiceWorkspaceId, setVoiceWorkspaceId,
+  hasVoiceApiKeyConfigured, getVoice, VOICE_PRESETS
 } from '@/utils/chatConfig'
 import { DEFAULT_OMNI_MODEL } from '@/utils/omniRealtime'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
 
-// 表单字段
+// 文本对话
 const provider = ref(getProvider())
 const baseUrl = ref(getBaseUrl())
 const apiKey = ref(getApiKey())
 const modelName = ref(getModelName())
+// 嵌入模型
+const embBaseUrl = ref(getEmbeddingBaseUrl())
+const embApiKey = ref(getEmbeddingApiKey())
+const embModel = ref(getEmbeddingModel())
+// 语音面试
 const voiceKey = ref(getVoiceApiKey())
+const voiceWorkspace = ref(getVoiceWorkspaceId())
 const voiceConfigured = ref(hasVoiceApiKeyConfigured())
 const voiceLabel = ref(VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice())
 
@@ -47,7 +57,11 @@ watch(() => props.modelValue, (open) => {
   baseUrl.value = getBaseUrl()
   apiKey.value = getApiKey()
   modelName.value = getModelName()
+  embBaseUrl.value = getEmbeddingBaseUrl()
+  embApiKey.value = getEmbeddingApiKey()
+  embModel.value = getEmbeddingModel()
   voiceKey.value = getVoiceApiKey()
+  voiceWorkspace.value = getVoiceWorkspaceId()
   voiceConfigured.value = hasVoiceApiKeyConfigured()
   voiceLabel.value = VOICE_PRESETS.find(v => v.id === getVoice())?.label || getVoice()
 })
@@ -69,11 +83,14 @@ function save() {
   setBaseUrl(baseUrl.value.trim())
   setApiKey(apiKey.value.trim())
   setModelName(modelName.value)
-  if (voiceKey.value.trim()) {
-    setVoiceApiKey(voiceKey.value.trim())
-  } else {
-    setVoiceApiKey('')
-  }
+
+  setEmbeddingBaseUrl(embBaseUrl.value.trim())
+  setEmbeddingApiKey(embApiKey.value.trim())
+  setEmbeddingModel(embModel.value.trim())
+
+  setVoiceApiKey(voiceKey.value.trim())
+  setVoiceWorkspaceId(voiceWorkspace.value.trim())
+
   ElMessage.success('模型配置已保存到本地浏览器')
   emit('saved')
   close()
@@ -128,6 +145,40 @@ function save() {
 
       <el-divider />
 
+      <!-- 嵌入模型配置 -->
+      <div class="section-title"><el-icon><DataLine /></el-icon> 嵌入模型配置（知识库）</div>
+
+      <div class="field">
+        <label class="field-label">嵌入模型 Base URL</label>
+        <el-input
+            v-model="embBaseUrl"
+            placeholder="例如 https://dashscope.aliyuncs.com/compatible-mode/v1"
+            clearable
+            class="full"
+        />
+        <div class="field-tip">留空使用默认阿里云百炼兼容模式地址；知识库向量化与检索都用它</div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">嵌入模型 API Key</label>
+        <el-input
+            v-model="embApiKey"
+            type="password"
+            show-password
+            clearable
+            placeholder="上传 / 检索知识库时必填"
+            class="full"
+        />
+      </div>
+
+      <div class="field">
+        <label class="field-label">嵌入模型名称</label>
+        <el-input v-model="embModel" placeholder="例如 text-embedding-v3" clearable class="full" />
+        <div class="field-tip">当前向量表固定 1024 维，请使用 1024 维的嵌入模型</div>
+      </div>
+
+      <el-divider />
+
       <!-- 语音面试配置（锁死阿里云） -->
       <div class="section-title">
         <el-icon><Headset /></el-icon> 语音面试配置
@@ -138,15 +189,16 @@ function save() {
             </button>
           </template>
           <div class="guide">
-            <div class="guide-title">如何获取语音面试 API Key</div>
+            <div class="guide-title">如何获取语音面试 API Key 与业务空间 ID</div>
             <ol class="guide-steps">
               <li>打开<el-link type="primary" href="https://bailian.console.aliyun.com/" target="_blank">阿里云百炼控制台<i class="el-icon--right"><LinkIcon /></i></el-link>，登录并完成实名认证。</li>
               <li>进入「模型广场」，开通 <b>Qwen-Omni-Realtime</b>（qwen3.8-omni-flash-realtime）模型服务。</li>
               <li>在右上角头像菜单进入「API-Key 管理」，创建一个 API Key 并复制。</li>
-              <li>将 Key 粘贴到下方输入框，点击保存即可开始语音面试。</li>
+              <li>在「业务空间管理」里复制业务空间 ID（形如 ws-xxxxxxxx），与 Key 一起填到下方。</li>
             </ol>
             <div class="guide-tip">
-              注：浏览器直连实时语音需支持 WebSocket 的 Key（sk-ws- 开头）。若用普通 Key 连接失败，请通过服务端换取临时 Key。
+              注：语音链路是「浏览器 → 本服务 → 阿里云」，Key 由后端带入请求头，
+              普通 API Key 与 sk-ws- 临时 Key 都可用。
             </div>
           </div>
         </el-popover>
@@ -174,13 +226,24 @@ function save() {
             type="password"
             show-password
             clearable
-            placeholder="阿里云百炼 API Key（支持 WebSocket，sk-ws- 开头）"
+            placeholder="阿里云百炼 API Key"
             class="full"
         />
         <div class="field-tip">
           <el-icon><Key /></el-icon>
           {{ voiceConfigured ? '已配置，将优先使用此 Key' : '未配置，将使用环境变量中的默认 Key' }}
         </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">业务空间 ID</label>
+        <el-input
+            v-model="voiceWorkspace"
+            clearable
+            placeholder="形如 ws-snlscsj5heo4kuyy"
+            class="full"
+        />
+        <div class="field-tip">实时语音的全部请求都要带业务空间专属域名，必填</div>
       </div>
     </div>
 
@@ -199,6 +262,8 @@ function save() {
 }
 :deep(.el-dialog__body) {
   padding: 4px 20px 0;
+  max-height: 68vh;
+  overflow-y: auto;
 }
 :deep(.el-dialog__footer) {
   padding: 8px 20px 14px;
