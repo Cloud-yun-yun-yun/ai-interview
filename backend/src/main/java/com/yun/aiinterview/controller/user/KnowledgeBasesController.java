@@ -1,4 +1,4 @@
-package com.yun.aiinterview.controller;
+package com.yun.aiinterview.controller.user;
 
 import com.yun.aiinterview.entity.KnowledgeBase;
 import com.yun.aiinterview.handler.BusinessException;
@@ -15,7 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/kbs")
+@RequestMapping("/api/user/kbs")
 @Slf4j
 @RequiredArgsConstructor
 public class KnowledgeBasesController {

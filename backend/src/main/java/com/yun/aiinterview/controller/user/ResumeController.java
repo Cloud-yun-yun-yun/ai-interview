@@ -1,4 +1,4 @@
-package com.yun.aiinterview.controller;
+package com.yun.aiinterview.controller.user;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +13,7 @@ import java.util.List;
 
 /** 简历：轻量化，只保留上传 / 列表 / 删除 */
 @RestController
-@RequestMapping("/api/resume")
+@RequestMapping("/api/user/resume")
 @Slf4j
 @RequiredArgsConstructor
 public class ResumeController {

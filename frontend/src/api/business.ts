@@ -6,7 +6,7 @@ import { getEmbeddingPayload } from '@/utils/chatConfig'
 export function uploadResume(file: File, config?: SilentConfig) {
     const formData = new FormData()
     formData.append('file', file)
-    return service.post('/api/resume/upload', formData, {
+    return service.post('/api/user/resume/upload', formData, {
         headers: {
             'Content-Type': 'multipart/form-data'
         },
@@ -25,11 +25,11 @@ export interface ResumeVO {
 }
 
 export async function getResumeList(): Promise<ResumeVO[]> {
-    return await service.get('/api/resume/list') as any
+    return await service.get('/api/user/resume/list') as any
 }
 
 export function deleteResume(resumeId: number) {
-    return service.delete('/api/resume/remove', { params: { resumeId } }) as any
+    return service.delete('/api/user/resume/remove', { params: { resumeId } }) as any
 }
 
 // ==================== 知识库（上传 / 列表 / 删除） ====================
@@ -48,7 +48,7 @@ export function uploadKnowledgeBase(file: File, config?: SilentConfig) {
     formData.append('embeddingApiKey', embedding.apiKey)
     formData.append('embeddingModel', embedding.model)
     formData.append('embeddingDimensions', String(embedding.dimensions ?? 1024))
-    return service.post('/api/kbs/upload', formData, {
+    return service.post('/api/user/kbs/upload', formData, {
         headers: {
             'Content-Type': 'multipart/form-data'
         },
@@ -65,11 +65,11 @@ export interface KnowledgeBaseVO {
 }
 
 export function getKnowledgeBaseList() {
-    return service.get<KnowledgeBaseVO[]>('/api/kbs/list') as any
+    return service.get<KnowledgeBaseVO[]>('/api/user/kbs/list') as any
 }
 
 export function deleteKnowledgeBase(kbId: number) {
-    return service.delete(`/api/kbs/${kbId}`) as any
+    return service.delete(`/api/user/kbs/${kbId}`) as any
 }
 
 /**
@@ -80,7 +80,7 @@ export function revectorizeKnowledgeBase(kbId: number) {
     if (!embedding.apiKey || !embedding.apiKey.trim()) {
         return Promise.reject(new Error('缺少模型配置：请先在「模型配置」里填写阿里云百炼 API Key'))
     }
-    return service.post(`/api/kbs/${kbId}/revectorize`, embedding) as any
+    return service.post(`/api/user/kbs/${kbId}/revectorize`, embedding) as any
 }
 
 // ==================== 语音面试（接口保留，视图暂用假数据，后续复用） ====================
@@ -110,7 +110,7 @@ export interface InterviewPromptVO {
 
 /** 编排面试系统提示词：传方向 id + 简历 id + 自定义 JD，简历正文与历史记忆由后端读取拼接 */
 export function buildInterviewPrompt(directionId: string, resumeId?: number | string | null, jdText?: string) {
-    return service.post<InterviewPromptVO>('/api/interview/prompt', {
+    return service.post<InterviewPromptVO>('/api/user/interview/prompt', {
         directionId,
         resumeId: resumeId || null,
         jdText: jdText || null
@@ -119,7 +119,7 @@ export function buildInterviewPrompt(directionId: string, resumeId?: number | st
 
 /** 面试结束上报 AI 历史提问（持久化到面试记忆表） */
 export function saveInterviewMemory(sessionId: string, directionId: string, messages: string[]) {
-    return service.post<number>('/api/interview/memory/save', {
+    return service.post<number>('/api/user/interview/memory/save', {
         sessionId,
         directionId,
         messages
@@ -128,31 +128,31 @@ export function saveInterviewMemory(sessionId: string, directionId: string, mess
 
 /** 开始面试：登记会话，返回 sessionId（作为考试页路径参数） */
 export function createVoiceInterviewSession(directionId: string, resumeId?: number | string | null) {
-    return service.post<string>('/api/interview/voice/session/create', null, {
+    return service.post<string>('/api/user/interview/voice/session/create', null, {
         params: { directionId, resumeId: resumeId || null }
     }) as any
 }
 
 /** 语音面试会话列表 */
 export function getVoiceSessionList() {
-    return service.get<VoiceSessionVO[]>('/api/interview/voice/session/list') as any
+    return service.get<VoiceSessionVO[]>('/api/user/interview/voice/session/list') as any
 }
 
 /** 结束面试：标记完成 */
 export function finishVoiceSession(sessionId: string) {
-    return service.post<void>('/api/interview/voice/session/finish', null, {
+    return service.post<void>('/api/user/interview/voice/session/finish', null, {
         params: { sessionId }
     }) as any
 }
 
 /** 删除语音面试会话 */
 export function deleteVoiceSession(sessionId: string) {
-    return service.delete('/api/interview/voice/session/remove', { params: { sessionId } }) as any
+    return service.delete('/api/user/interview/voice/session/remove', { params: { sessionId } }) as any
 }
 
 /** 首页面试统计 */
 export function getInterviewStats() {
-    return service.get<InterviewStatsVO>('/api/interview/voice/stats') as any
+    return service.get<InterviewStatsVO>('/api/user/interview/voice/stats') as any
 }
 
 // ==================== 知识库对话（RAG） ====================
@@ -180,20 +180,20 @@ export interface CreateRagSessionDTO {
 
 /** 会话列表 */
 export function getRagSessions() {
-    return service.get<RagChatSessionVO[]>('/api/rag/sessions') as any
+    return service.get<RagChatSessionVO[]>('/api/user/rag/sessions') as any
 }
 
 /** 新建会话 */
 export function createRagSession(dto: CreateRagSessionDTO) {
-    return service.post<RagChatSessionVO>('/api/rag/sessions', dto) as any
+    return service.post<RagChatSessionVO>('/api/user/rag/sessions', dto) as any
 }
 
 /** 会话消息历史 */
 export function getRagSessionMessages(sessionId: string) {
-    return service.get<RagChatMessageVO[]>(`/api/rag/sessions/${sessionId}/messages`) as any
+    return service.get<RagChatMessageVO[]>(`/api/user/rag/sessions/${sessionId}/messages`) as any
 }
 
 /** 删除会话 */
 export function deleteRagSession(sessionId: string) {
-    return service.delete<void>(`/api/rag/sessions/${sessionId}`) as any
+    return service.delete<void>(`/api/user/rag/sessions/${sessionId}`) as any
 }

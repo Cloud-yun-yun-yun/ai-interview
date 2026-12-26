@@ -38,7 +38,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // SSE 流式接口在异步派发阶段没有 SecurityContext，放行 ASYNC / ERROR 派发
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/api/user/**").permitAll()
+                        // 管理端登录放行，其余管理端接口要求 ROLE_ADMIN（token 里 role=ADMIN）
+                        .requestMatchers("/api/admin/auth/login").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // 用户端：只有登录注册放行，其余接口走 JWT
+                        .requestMatchers("/api/user/login", "/api/user/register").permitAll()
                         // 语音面试 WebSocket 握手：token 在 URL 查询参数里，由握手拦截器自行校验
                         .requestMatchers(VoiceRealtimeConfig.PATH, VoiceRealtimeConfig.PATH + "/**").permitAll()
                         // 前端静态资源

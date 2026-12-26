@@ -102,7 +102,7 @@ function kbStatusText(status?: string) {
 }
 
 function selectKb(id: number) {
-  // 只改前端选中态；会话默认库由后端在本次提问的 /api/rag/context 中顺带更新
+  // 只改前端选中态；会话默认库由后端在本次提问的 /api/user/rag/context 中顺带更新
   selectedKbId.value = id
 }
 

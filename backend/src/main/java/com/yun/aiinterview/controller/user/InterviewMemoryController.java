@@ -1,4 +1,4 @@
-package com.yun.aiinterview.controller;
+package com.yun.aiinterview.controller.user;
 
 import com.yun.aiinterview.pojo.dto.MemorySaveDTO;
 import com.yun.aiinterview.result.Result;
@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
  * 面试记忆：面试结束时上报 AI 历史提问。
  */
 @RestController
-@RequestMapping("/api/interview/memory")
+@RequestMapping("/api/user/interview/memory")
 @Slf4j
 @RequiredArgsConstructor
 public class InterviewMemoryController {

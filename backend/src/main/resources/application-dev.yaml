@@ -3,7 +3,8 @@
 # 公共配置（大模型、mybatis 等）继承自 application.yaml，Key 依旧从系统环境变量读取
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5433/interview
+    # 企业端改造：改用 interview_platform（由 interview 整库拷贝而来，可自由加字段）
+    url: jdbc:postgresql://localhost:5433/interview_platform
     username: postgres
     password: 123456
     driver-class-name: org.postgresql.Driver

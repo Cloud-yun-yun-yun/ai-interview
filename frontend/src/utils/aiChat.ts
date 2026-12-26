@@ -1,7 +1,7 @@
 /**
  * AI 对话工具：所有模型调用都走后端 SSE 代理。
  *
- * 流程：POST /api/rag/chat/stream（带 chatModel / embeddingModel / kbId / sessionId / question）
+ * 流程：POST /api/user/rag/chat/stream（带 chatModel / embeddingModel / kbId / sessionId / question）
  *   -> 后端检索 + 拼提示词 + 代理调用对话模型
  *   -> SSE 回推 sources / delta / done / error
  * 前端不直连任何厂商，Key 只在请求体里出现一次。
@@ -85,7 +85,7 @@ export async function askAi(
   signal?: AbortSignal
 ): Promise<{ answer: string; sources: RagSource[] }> {
   const token = localStorage.getItem('token') || ''
-  const resp = await fetch('/api/rag/chat/stream', {
+  const resp = await fetch('/api/user/rag/chat/stream', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

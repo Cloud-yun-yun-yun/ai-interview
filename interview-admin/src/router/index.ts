@@ -2,6 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import AdminLayout from '@/layout/AdminLayout.vue'
 
 export const TOKEN_KEY = 'admin_token'
+/** 登录后缓存展示名，刷新页面顶栏不用再多请求一次 /me */
+export const ADMIN_NAME_KEY = 'admin_name'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -42,37 +44,12 @@ const router = createRouter({
           component: () => import('@/views/interview/CandidateResult.vue'),
           meta: { title: '候选人考试情况', group: '面试管理' },
         },
-        // ---------- 题库管理 ----------
-        {
-          path: 'question/bank',
-          name: 'QuestionBank',
-          component: () => import('@/views/placeholder/UnderConstruction.vue'),
-          meta: {
-            title: '出题管理',
-            group: '题库管理',
-            desc: '后续在这里维护题库：新增/编辑题目、按技术方向与难度分类、批量导入导出。',
-          },
-        },
-        {
-          path: 'question/text-exam',
-          name: 'TextExam',
-          component: () => import('@/views/placeholder/UnderConstruction.vue'),
-          meta: {
-            title: '文字面试考题',
-            group: '题库管理',
-            desc: '后续在这里配置文字面试的考题组：题目标题、题干、参考答案、评分要点。',
-          },
-        },
         // ---------- AI 配置 ----------
         {
           path: 'ai/exam-config',
           name: 'AiExamConfig',
-          component: () => import('@/views/placeholder/UnderConstruction.vue'),
-          meta: {
-            title: 'AI 考试配置',
-            group: 'AI 配置',
-            desc: '后续在这里配置 AI 考试信息：考试名称、面试方向、题目数量、考试时长、难度、模型与提示词。',
-          },
+          component: () => import('@/views/ai/ExamConfig.vue'),
+          meta: { title: 'AI 考试配置', group: 'AI 配置' },
         },
         {
           path: 'ai/api-key',

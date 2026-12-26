@@ -22,14 +22,6 @@ export const menus: MenuItem[] = [
     ],
   },
   {
-    title: '题库管理',
-    icon: 'Collection',
-    children: [
-      { title: '出题管理', icon: 'EditPen', path: '/question/bank' },
-      { title: '文字面试考题', icon: 'Document', path: '/question/text-exam' },
-    ],
-  },
-  {
     title: 'AI 配置',
     icon: 'Cpu',
     children: [

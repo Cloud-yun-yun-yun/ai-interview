@@ -1,4 +1,4 @@
-package com.yun.aiinterview.controller;
+package com.yun.aiinterview.controller.user;
 
 import com.yun.aiinterview.pojo.dto.CreateRagSessionDTO;
 import com.yun.aiinterview.pojo.dto.RagChatStreamRequest;
@@ -20,7 +20,7 @@ import java.util.List;
  * AI 推理：后端检索 + 拼提示词 + 代理调用模型（SSE 流式回推），模型配置全部由前端传入。
  */
 @RestController
-@RequestMapping("/api/rag")
+@RequestMapping("/api/user/rag")
 @RequiredArgsConstructor
 public class RagChatController {
 

@@ -2,13 +2,17 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { TOKEN_KEY } from '@/router'
+import { TOKEN_KEY, ADMIN_NAME_KEY } from '@/router'
+import { adminLogout } from '@/api/admin'
 import { menus } from './menu'
 
 const route = useRoute()
 const router = useRouter()
 
 const collapsed = ref(false)
+
+const adminName = ref(localStorage.getItem(ADMIN_NAME_KEY) || 'admin')
+const avatarText = computed(() => adminName.value.slice(0, 1).toUpperCase())
 
 const activeMenu = computed(() => route.path)
 const currentTitle = computed(() => (route.meta.title as string) ?? '')
@@ -24,7 +28,10 @@ async function handleLogout() {
   } catch {
     return
   }
+  // JWT 无状态，服务端不需要真正注销，失败也不影响本地退出
+  await adminLogout().catch(() => undefined)
   localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(ADMIN_NAME_KEY)
   ElMessage.success('已退出登录')
   router.replace('/login')
 }
@@ -90,8 +97,8 @@ async function handleLogout() {
 
         <el-dropdown trigger="click">
           <div class="user">
-            <el-avatar :size="28" class="avatar">A</el-avatar>
-            <span class="username">admin</span>
+            <el-avatar :size="28" class="avatar">{{ avatarText }}</el-avatar>
+            <span class="username">{{ adminName }}</span>
             <el-icon :size="12"><CaretBottom /></el-icon>
           </div>
           <template #dropdown>

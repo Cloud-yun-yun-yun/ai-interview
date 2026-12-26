@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { Plus } from '@element-plus/icons-vue'
+import FilterCard from '@/components/admin/FilterCard.vue'
+import TableCard from '@/components/admin/TableCard.vue'
 
 interface Appointment {
   id: number
@@ -14,11 +16,9 @@ interface Appointment {
   status: '待确认' | '已约面' | '已完成' | '已取消'
 }
 
-const query = reactive({
-  keyword: '',
-  status: '',
-})
-
+/** draft 为输入框值，query 为点「查询」后生效的值 */
+const draft = reactive({ keyword: '', status: '' as '' | Appointment['status'] })
+const query = reactive({ keyword: '', status: '' as '' | Appointment['status'] })
 const page = ref(1)
 const pageSize = ref(10)
 
@@ -94,7 +94,7 @@ const filtered = computed(() =>
   }),
 )
 
-const rows = computed(() => {
+const pageRows = computed(() => {
   const start = (page.value - 1) * pageSize.value
   return filtered.value.slice(start, start + pageSize.value)
 })
@@ -113,10 +113,14 @@ const statusType = (status: Appointment['status']) => {
 }
 
 function onSearch() {
+  query.keyword = draft.keyword
+  query.status = draft.status
   page.value = 1
 }
 
 function onReset() {
+  draft.keyword = ''
+  draft.status = ''
   query.keyword = ''
   query.status = ''
   page.value = 1
@@ -129,75 +133,60 @@ function todo(action: string) {
 
 <template>
   <div class="page">
-    <!-- 筛选 -->
-    <el-card shadow="never" class="page-card">
-      <el-form :inline="true" :model="query" class="filter-form" @submit.prevent>
-        <el-form-item label="候选人/岗位">
-          <el-input
-            v-model="query.keyword"
-            placeholder="请输入姓名或岗位"
-            clearable
-            style="width: 220px"
-            @keyup.enter="onSearch"
-          />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select v-model="query.status" placeholder="全部" clearable style="width: 140px">
-            <el-option label="待确认" value="待确认" />
-            <el-option label="已约面" value="已约面" />
-            <el-option label="已完成" value="已完成" />
-            <el-option label="已取消" value="已取消" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
-          <el-button :icon="Refresh" @click="onReset">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
-    <!-- 列表 -->
-    <el-card shadow="never" class="page-card">
-      <div class="table-toolbar">
-        <span class="table-title">约面列表</span>
-        <el-button type="primary" :icon="Plus" @click="todo('新建约面')">新建约面</el-button>
-      </div>
-
-      <el-table :data="rows" stripe border style="width: 100%">
-        <el-table-column prop="candidate" label="候选人" min-width="100" />
-        <el-table-column prop="phone" label="手机号" min-width="120" />
-        <el-table-column prop="position" label="应聘岗位" min-width="140" />
-        <el-table-column prop="mode" label="面试形式" min-width="120" />
-        <el-table-column prop="time" label="预约时间" min-width="150" />
-        <el-table-column prop="interviewer" label="面试官" min-width="90" />
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="statusType(row.status)" size="small" effect="light">
-              {{ row.status }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="todo(`给 ${row.candidate} 发送邀请码`)">
-              发送邀请码
-            </el-button>
-            <el-button link type="primary" @click="todo('编辑约面')">编辑</el-button>
-            <el-button link type="danger" @click="todo('取消约面')">取消</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="pageSize"
-          :total="filtered.length"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
+    <FilterCard @search="onSearch" @reset="onReset">
+      <el-form-item label="候选人/岗位">
+        <el-input
+          v-model="draft.keyword"
+          placeholder="请输入姓名或岗位"
+          clearable
+          style="width: 220px"
+          @keyup.enter="onSearch"
         />
-      </div>
-    </el-card>
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select v-model="draft.status" placeholder="全部" clearable style="width: 140px">
+          <el-option label="待确认" value="待确认" />
+          <el-option label="已约面" value="已约面" />
+          <el-option label="已完成" value="已完成" />
+          <el-option label="已取消" value="已取消" />
+        </el-select>
+      </el-form-item>
+    </FilterCard>
+
+    <TableCard
+      title="约面列表"
+      tip="约面是「一个人一次面试」的计划单，发送邀请码后邀请码临时绑定到这条约面。"
+      :rows="pageRows"
+      :total="filtered.length"
+      v-model:page="page"
+      v-model:page-size="pageSize"
+      action-text="新建约面"
+      :action-icon="Plus"
+      empty-text="还没有约面记录"
+      @action="todo('新建约面')"
+    >
+      <el-table-column prop="candidate" label="候选人" min-width="100" />
+      <el-table-column prop="phone" label="手机号" min-width="120" />
+      <el-table-column prop="position" label="应聘岗位" min-width="140" />
+      <el-table-column prop="mode" label="面试形式" min-width="120" />
+      <el-table-column prop="time" label="预约时间" min-width="150" />
+      <el-table-column prop="interviewer" label="面试官" min-width="90" />
+      <el-table-column label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="statusType(row.status)" size="small" effect="light">
+            {{ row.status }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="220" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="todo(`给 ${row.candidate} 发送邀请码`)">
+            发送邀请码
+          </el-button>
+          <el-button link type="primary" @click="todo('编辑约面')">编辑</el-button>
+          <el-button link type="danger" @click="todo('取消约面')">取消</el-button>
+        </template>
+      </el-table-column>
+    </TableCard>
   </div>
 </template>

@@ -1,4 +1,4 @@
-package com.yun.aiinterview.controller;
+package com.yun.aiinterview.controller.user;
 
 import com.yun.aiinterview.pojo.dto.InterviewPromptDTO;
 import com.yun.aiinterview.pojo.vo.InterviewPromptVO;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
  * 面试提示词编排：前端只传方向 id 与简历 id，后端返回可直接注入全模态模型的系统提示词。
  */
 @RestController
-@RequestMapping("/api/interview")
+@RequestMapping("/api/user/interview")
 @Slf4j
 @RequiredArgsConstructor
 public class InterviewPromptController {

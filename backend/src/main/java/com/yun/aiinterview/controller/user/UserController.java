@@ -1,4 +1,4 @@
-package com.yun.aiinterview.controller;
+package com.yun.aiinterview.controller.user;
 
 import lombok.RequiredArgsConstructor;
 import com.yun.aiinterview.entity.User;

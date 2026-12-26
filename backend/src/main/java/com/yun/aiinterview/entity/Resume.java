@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
  * 简历主表
  */
 @Data
-@TableName("resume")
+@TableName("user_resume")
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

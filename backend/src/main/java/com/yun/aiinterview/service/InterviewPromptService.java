@@ -23,8 +23,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 面试提示词编排服务：
- * 1. 提示词文本通过 Spring ResourceLoader 按需加载（用到哪个读哪个）+ 懒缓存，来源由 PROMPT_LOCATION 前缀决定。
- * 2. 按前端传来的方向 id + 简历 id 编排系统提示词：通用规则 + 方向考察大纲 + 简历正文。
+ * 1. 提示词文本通过 Spring ResourceLoader 按需加载（用到哪个读哪个）+ 懒缓存，
+ *    来源由 PROMPT_LOCATION（考察规则）和 KNOWLEDGE_LOCATION（参考资料）两个前缀决定。
+ * 2. 按前端传来的方向 id + 简历 id 编排系统提示词：
+ *    通用规则 + 方向考察规则 + 方向参考资料 + 简历正文 + 历史记忆。
  * 简历正文由后端按 id 从库里读取并校验归属，前端不传简历原文。
  */
 @Service
@@ -33,6 +35,8 @@ public class InterviewPromptService {
 
     /** 资源位置前缀：改这里即可切换来源（classpath:jar 内 / file:外部目录热更新） */
     private static final String PROMPT_LOCATION = "classpath:prompts/";
+    /** 参考资料目录：按方向存放，backend / frontend / fullstack，缺失的方向跳过 */
+    private static final String KNOWLEDGE_LOCATION = "classpath:knowledge/";
     private final ResumeMapper resumeMapper;
     private final ResourceLoader resourceLoader;
     private final InterviewMemoryService interviewMemoryService;
@@ -52,25 +56,36 @@ public class InterviewPromptService {
      * 这样启动时不做全量 IO，运行时也不会每场面试重复读磁盘。
      */
     private String prompt(String name) {
-        Optional<String> cached = promptCache.get(name);
+        return loadCached(PROMPT_LOCATION, name);
+    }
+
+    /** 方向参考资料：knowledge/{directionId}.txt，没有该文件的方向（custom / general）返回空串 */
+    private String knowledge(String directionId) {
+        return loadCached(KNOWLEDGE_LOCATION, directionId);
+    }
+
+    /** 先查缓存，未命中才用 ResourceLoader 读文件；缓存按「目录 + 文件名」隔离，避免 prompts 与 knowledge 同名文件串味 */
+    private String loadCached(String location, String name) {
+        String key = location + name;
+        Optional<String> cached = promptCache.get(key);
         if (cached != null) {
             return cached.orElse("");
         }
-        Optional<String> loaded = loadPrompt(name);
-        promptCache.put(name, loaded);
+        Optional<String> loaded = loadFile(location, name);
+        promptCache.put(key, loaded);
         return loaded.orElse("");
     }
 
-    private Optional<String> loadPrompt(String name) {
+    private Optional<String> loadFile(String location, String name) {
         try {
-            Resource resource = resourceLoader.getResource(PROMPT_LOCATION + name + ".txt");
+            Resource resource = resourceLoader.getResource(location + name + ".txt");
             try (InputStream in = resource.getInputStream()) {
                 String text = new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
-                log.info("面试提示词按需加载：{}", name);
+                log.info("面试提示词按需加载：{}{}", location, name);
                 return Optional.of(text);
             }
         } catch (Exception e) {
-            log.warn("面试提示词加载失败：{}，将使用空文本兜底", name, e);
+            log.warn("面试提示词加载失败：{}{}，将使用空文本兜底", location, name, e);
             return Optional.empty();
         }
     }
@@ -91,6 +106,12 @@ public class InterviewPromptService {
             outline = prompt("general");
         }
         sb.append(outline);
+
+        // 方向参考资料：固定岗位整包注入，作为出题依据；custom / general 没有对应文件，跳过
+        String reference = knowledge(direction.getId());
+        if (!reference.isBlank()) {
+            sb.append("\n\n").append(reference);
+        }
 
         // 自定义 JD：把候选人粘贴的岗位描述追加到提示词，作为本场提问依据
         String jdText = dto.getJdText() == null ? "" : dto.getJdText().trim();

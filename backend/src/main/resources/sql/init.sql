@@ -53,8 +53,8 @@ COMMENT ON COLUMN "knowledge_bases"."chunk_count" IS '向量分块数量';
 COMMENT ON COLUMN "knowledge_bases"."vector_status_updated_at" IS '向量化状态(vector_status)最后一次更新时间';
 COMMENT ON TABLE "knowledge_bases" IS '知识库';
 
-DROP TABLE IF EXISTS "resume";
-CREATE TABLE "resume" (
+DROP TABLE IF EXISTS "user_resume";
+CREATE TABLE "user_resume" (
   "id" int8 NOT NULL DEFAULT nextval('resume_id_seq'::regclass),
   "user_id" int8 NOT NULL,
   "content" text COLLATE "pg_catalog"."default",
@@ -63,14 +63,14 @@ CREATE TABLE "resume" (
   "name" varchar(50) COLLATE "pg_catalog"."default",
   "interview_status" varchar(50) COLLATE "pg_catalog"."default"
 );
-COMMENT ON COLUMN "resume"."id" IS '主键';
-COMMENT ON COLUMN "resume"."user_id" IS '上传者 ID（逻辑外键 → sys_user.id）';
-COMMENT ON COLUMN "resume"."content" IS '简历完整原文';
-COMMENT ON COLUMN "resume"."text_length" IS '解析出的文本字符数';
-COMMENT ON COLUMN "resume"."file_hash" IS '文件 SHA-256 哈希（用于去重/校验）';
-COMMENT ON COLUMN "resume"."name" IS '简历名称';
-COMMENT ON COLUMN "resume"."interview_status" IS '是否可用于面试：ACCEPT / REJECT';
-COMMENT ON TABLE "resume" IS '简历主表';
+COMMENT ON COLUMN "user_resume"."id" IS '主键';
+COMMENT ON COLUMN "user_resume"."user_id" IS '上传者 ID（逻辑外键 → sys_user.id）';
+COMMENT ON COLUMN "user_resume"."content" IS '简历完整原文';
+COMMENT ON COLUMN "user_resume"."text_length" IS '解析出的文本字符数';
+COMMENT ON COLUMN "user_resume"."file_hash" IS '文件 SHA-256 哈希（用于去重/校验）';
+COMMENT ON COLUMN "user_resume"."name" IS '简历名称';
+COMMENT ON COLUMN "user_resume"."interview_status" IS '是否可用于面试：ACCEPT / REJECT';
+COMMENT ON TABLE "user_resume" IS '简历主表';
 
 DROP TABLE IF EXISTS "sys_user";
 CREATE TABLE "sys_user" (
@@ -173,8 +173,8 @@ CREATE UNIQUE INDEX "uk_kb_file_hash" ON "knowledge_bases" USING btree (
 );
 ALTER TABLE "knowledge_bases" ADD CONSTRAINT "knowledge_bases_pkey" PRIMARY KEY ("id");
 
--- resume
-ALTER TABLE "resume" ADD CONSTRAINT "resume_pkey" PRIMARY KEY ("id");
+-- user_resume（原 resume，管理端与会话都读这张表）
+ALTER TABLE "user_resume" ADD CONSTRAINT "user_resume_pkey" PRIMARY KEY ("id");
 
 -- sys_user
 ALTER TABLE "sys_user" ADD CONSTRAINT "user_user_name_key" UNIQUE ("user_name");

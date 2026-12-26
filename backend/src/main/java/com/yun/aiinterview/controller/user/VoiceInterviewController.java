@@ -1,4 +1,4 @@
-package com.yun.aiinterview.controller;
+package com.yun.aiinterview.controller.user;
 
 import com.yun.aiinterview.pojo.vo.InterviewStatsVO;
 import com.yun.aiinterview.pojo.vo.VoiceSessionVO;
@@ -15,7 +15,7 @@ import java.util.List;
  * 前端开始面试时调 create 拿 sessionId，作为路径参数进入考试页。
  */
 @RestController
-@RequestMapping("/api/interview/voice")
+@RequestMapping("/api/user/interview/voice")
 @Slf4j
 @RequiredArgsConstructor
 public class VoiceInterviewController {

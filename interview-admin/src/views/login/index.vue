@@ -3,7 +3,8 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Lock, User } from '@element-plus/icons-vue'
-import { TOKEN_KEY } from '@/router'
+import { TOKEN_KEY, ADMIN_NAME_KEY } from '@/router'
+import { adminLogin } from '@/api/admin'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,21 +28,20 @@ async function handleLogin() {
   if (!valid) return
 
   loading.value = true
-  // 暂时只做前端校验，后续替换为登录接口
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  try {
+    const result = await adminLogin(form.username.trim(), form.password)
+    if (!result.token) throw new Error('登录失败，未获取到令牌')
+    localStorage.setItem(TOKEN_KEY, result.token)
+    localStorage.setItem(ADMIN_NAME_KEY, result.nickname || result.username)
+    ElMessage.success(`欢迎回来，${result.nickname || result.username}`)
 
-  if (form.username !== 'admin' || form.password !== '123456') {
+    const redirect = route.query.redirect as string | undefined
+    router.replace(redirect || '/dashboard')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '登录失败')
+  } finally {
     loading.value = false
-    ElMessage.error('账号或密码错误')
-    return
   }
-
-  localStorage.setItem(TOKEN_KEY, 'admin')
-  loading.value = false
-  ElMessage.success('登录成功')
-
-  const redirect = route.query.redirect as string | undefined
-  router.replace(redirect || '/dashboard')
 }
 </script>
 
@@ -81,7 +81,7 @@ async function handleLogin() {
         </el-button>
       </el-form>
 
-      <p class="hint">演示账号：admin / 123456</p>
+      <p class="hint">初始账号：admin / 123456（登录后请尽快修改）</p>
     </div>
 
     <p class="copyright">AI Interview · Enterprise Console</p>
