@@ -1,6 +1,20 @@
-import './assets/main.css'
-
 import { createApp } from 'vue'
-import App from './App.vue'
+import ElementPlus from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import 'element-plus/dist/index.css'
+import '@/styles/index.css'
 
-createApp(App).mount('#app')
+import App from './App.vue'
+import router from './router'
+
+const app = createApp(App)
+
+// 全局注册所有 element-plus 图标，菜单里可直接按名字使用
+for (const [name, component] of Object.entries(ElementPlusIconsVue)) {
+  app.component(name, component)
+}
+
+app.use(ElementPlus, { locale: zhCn })
+app.use(router)
+app.mount('#app')

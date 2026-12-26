@@ -1,0 +1,143 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  /* 主色：深蓝 */
+  --el-color-primary: #1e4266;
+  --el-color-primary-light-3: #627b94;
+  --el-color-primary-light-5: #8ea1b3;
+  --el-color-primary-light-7: #bcc6d1;
+  --el-color-primary-light-8: #d2d9e0;
+  --el-color-primary-light-9: #e9ecf0;
+  --el-color-primary-dark-2: #183553;
+  --el-color-primary-rgb: 30, 66, 102;
+
+  /* 结构色板：深蓝黑 + 暖纸色 */
+  --admin-sidebar-top: #10202f;
+  --admin-sidebar-bottom: #0a141f;
+  --admin-sidebar-text: #b8c4cf;
+  --admin-sidebar-hover: #17293b;
+  --admin-sidebar-active: #1d3a55;
+  --admin-page-bg: #f2eee4;
+  --admin-surface: #fbf8f1;
+  --admin-card-border: #e3dccb;
+  --admin-heading: #17222e;
+  --admin-text: #3a4450;
+
+  /* 把 Element Plus 的纯白全部换成暖纸色 */
+  --el-bg-color: #fbf8f1;
+  --el-bg-color-page: var(--admin-page-bg);
+  --el-bg-color-overlay: #fbf8f1;
+  --el-fill-color-blank: #fbf8f1;
+  --el-fill-color-lighter: #f6f1e5;
+  --el-fill-color-light: #f1ebdd;
+  --el-text-color-primary: #1d2733;
+  --el-text-color-regular: #3a4450;
+  --el-text-color-secondary: #6f7a87;
+  --el-text-color-placeholder: #a9a89c;
+  --el-border-color: #ddd5c3;
+  --el-border-color-light: #e3dccb;
+  --el-border-color-lighter: #ece6d8;
+  --el-border-color-extra-light: #f2eadd;
+  --el-table-header-bg-color: #eee8da;
+  --el-table-header-text-color: #1f2b38;
+  --el-table-border-color: #e6dfd0;
+  --el-table-row-hover-bg-color: #f6f1e4;
+}
+
+body {
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', Arial, sans-serif;
+  font-size: 14px;
+  color: var(--admin-text);
+  background-color: var(--admin-page-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 折叠态下弹出的子菜单跟随深色侧边栏 */
+.el-menu--popup {
+  --el-menu-bg-color: var(--admin-sidebar-top);
+  --el-menu-text-color: var(--admin-sidebar-text);
+  --el-menu-hover-bg-color: var(--admin-sidebar-hover);
+  --el-menu-active-color: #fff;
+}
+
+.el-menu--popup .el-menu-item.is-active {
+  background-color: var(--admin-sidebar-active);
+  color: #fff;
+}
+
+/* 表头统一浅暖灰 + 加粗 */
+.el-table th.el-table__cell {
+  font-weight: 600;
+}
+
+.el-card {
+  border-color: var(--admin-card-border);
+}
+
+/* ---------- 页面通用布局 ---------- */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-card {
+  border-radius: 8px;
+}
+
+/* 筛选区表单 */
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.filter-form .el-form-item {
+  margin-bottom: 0;
+  margin-right: 16px;
+}
+
+/* 表格工具栏 */
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.table-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-heading);
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* 卡片内说明文字 */
+.card-tip {
+  color: #8a8274;
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 0;
+}
