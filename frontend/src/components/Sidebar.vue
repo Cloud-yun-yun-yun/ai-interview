@@ -87,18 +87,19 @@ const handleMenuClick = (path: string) => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 24px 20px 20px;
+  /* 侧栏变宽后同步放大品牌区，避免只剩一片空白 */
+  padding: 24px clamp(16px, 1.4vw, 24px) 20px;
 }
 
 .brand-cloud {
-  width: 34px;
-  height: 34px;
+  width: clamp(32px, 2.4vw, 38px);
+  height: clamp(32px, 2.4vw, 38px);
   flex-shrink: 0;
   filter: drop-shadow(0 2px 5px rgba(98, 106, 239, 0.3));
 }
 
 .brand-name {
-  font-size: 20px;
+  font-size: clamp(19px, 1.5vw, 22px);
   font-weight: 700;
   background: linear-gradient(135deg, #6ba8ff, #626aef);
   -webkit-background-clip: text;
@@ -118,11 +119,12 @@ const handleMenuClick = (path: string) => {
 }
 
 .my-menu :deep(.el-menu-item) {
-  margin: 4px 12px;
+  /* 高度/字号/边距跟随窗口缩放，窗口放大时菜单项整体变大一档 */
+  margin: 4px clamp(10px, 0.9vw, 16px);
   border-radius: 8px;
-  height: 50px;
-  line-height: 50px;
-  font-size: 16px;
+  height: clamp(48px, 3.1vw, 58px);
+  line-height: clamp(48px, 3.1vw, 58px);
+  font-size: clamp(15px, 1.05vw, 17px);
 }
 
 .my-menu :deep(.el-menu-item.is-active) {
@@ -137,12 +139,12 @@ const handleMenuClick = (path: string) => {
 
 /* 底部操作栏：全屏 + 黑夜/白天切换（从姊妹项目 .logout-wrap 样式同步） */
 .sidebar-footer {
-  padding: 14px 16px;
+  padding: 14px clamp(14px, 1.2vw, 20px);
   border-top: 1px solid #f0f0f0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: clamp(20px, 2vw, 32px);
   flex-shrink: 0;
 }
 

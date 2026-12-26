@@ -313,17 +313,21 @@ html.dark .answer-input .el-textarea__inner:focus {
   box-shadow: 0 0 0 2px rgba(98, 106, 239, 0.3) !important;
 }
 
-/* ============ 10. 登录 / 注册 ============ */
-html.dark .total { background-color: #0f172b !important; }
-html.dark .login-box,
-html.dark .register-box {
+/* ============ 10. 登录 / 注册（同一页 v-if 切换） ============ */
+/* 用 background 简写覆盖掉浅色的蓝底与柔光，网格线换成暗色适用的淡紫 */
+html.dark .total { background: #0f172b !important; }
+html.dark .total::before {
+  background-image:
+    linear-gradient(rgba(148, 163, 255, 0.10) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 255, 0.10) 1px, transparent 1px) !important;
+}
+html.dark .login-box {
   background: #1d293d !important;
+  border-color: #2c3a52 !important;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35) !important;
 }
-html.dark .login-box .title,
-html.dark .register-box .title { color: #e6ebf5 !important; }
-html.dark .register-text,
-html.dark .login-text { color: #94a3bb !important; }
+html.dark .login-box .title { color: #e6ebf5 !important; }
+html.dark .switch-text { color: #94a3bb !important; }
 
 /* ============ 11. 语音面试考试页 voiceInterviewExam ============ */
 html.dark .voice-page {

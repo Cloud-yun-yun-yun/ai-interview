@@ -76,10 +76,13 @@ const toggleFullscreen = () => {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
   overflow: hidden; /* 关键：保护圆角，禁止溢出 */
   display: flex;
+  /* 侧栏按窗口宽度百分比走：16% ≈ 企业端 220px / 1400px 的占比，
+     放大缩小时不用再改数值；190px 下限兜住小窗口，避免菜单被压扁。 */
+  --aside-width: max(190px, 16%);
   transition: width 0.3s ease, height 0.3s ease, border-radius 0.3s ease;
 }
 
-/* 全屏展开：窗口从 75%/85% 撑满浏览器可视区域 */
+/* 全屏展开：窗口从 75%/85% 撑满浏览器可视区域（侧栏仍按 16% 比例走） */
 .common-layout.is-fullscreen {
   width: 100%;
   height: 100%;
@@ -92,7 +95,7 @@ const toggleFullscreen = () => {
 /* 3. 左侧菜单 */
 .aside-layout {
   height: 100%;
-  width: 200px;
+  width: var(--aside-width);
   flex-shrink: 0; /* 保证不被右侧挤压 */
   background-color: #fff;
   border-right: 1px solid #f0f0f0;
@@ -111,7 +114,7 @@ const toggleFullscreen = () => {
 .sidebar-toggle {
   position: absolute;
   top: 18px;
-  left: 200px;
+  left: var(--aside-width);
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
@@ -143,7 +146,7 @@ const toggleFullscreen = () => {
 .home-fab {
   position: absolute;
   top: 56px;
-  left: 200px;
+  left: var(--aside-width);
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
@@ -184,7 +187,8 @@ const toggleFullscreen = () => {
 /* 6. 包裹你路由页面的区域（出滚动条的地方） */
 .main-content {
   flex: 1;
-  padding: 20px;
+  /* 内边距跟着窗口放大，否则窗口越大，内容越贴边 */
+  padding: clamp(16px, 1.4vw, 30px);
   box-sizing: border-box;
   overflow-y: auto; /* 这里出现纵向滚动条 */
   overflow-x: hidden; /* 这里绝对禁止横向滚动条 */

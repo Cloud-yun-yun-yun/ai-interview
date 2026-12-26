@@ -17,12 +17,6 @@ const router = createRouter({
       meta: { guest: true }
     },
     {
-      path: '/register',
-      name: 'Register',
-      component: () => import('@/views/register.vue'),
-      meta: { guest: true }
-    },
-    {
       path: '/backend',
       component: InterviewLayout,
       meta: { requiresAuth: true },
