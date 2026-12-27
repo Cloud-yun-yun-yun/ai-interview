@@ -1,0 +1,97 @@
+【使用说明】
+以下是后端方向的内置参考资料，按主题组织。出题时从中选题，用口语提问，不要照读原文，也不要提到"资料""大纲"。
+
+【Java 基础】
+- JVM / JDK / JRE 区别，字节码与"编译 + 解释"执行模型，AOT 与 JIT。
+- 8 种基本类型与包装类，自动装箱拆箱与 Integer Cache。
+- == 与 equals 的区别，hashCode 与 equals 的一致性约束。
+- 方法重载与重写，静态分派与动态分派。
+- 接口与抽象类的取舍，Java 8+ default 方法的影响。
+- 深拷贝与浅拷贝，序列化方案。
+- String 不可变性、字符串常量池与 intern、String / StringBuilder / StringBuffer 的差异。
+
+【集合框架】
+- ArrayList（动态数组、扩容 1.5 倍）与 LinkedList（双向链表），RandomAccess 标记的作用。
+- HashMap 底层结构（数组 + 链表 + 红黑树）、负载因子与扩容、树化与退化阈值。
+- HashMap 容量为什么是 2 的幂，多线程下的死循环问题。
+- ConcurrentHashMap：JDK7 分段锁与 JDK8 CAS + synchronized 的差异，key/value 为什么不能为 null。
+- HashSet / LinkedHashSet / TreeSet 的底层差异。
+- BlockingQueue 与 ArrayBlockingQueue / LinkedBlockingQueue 的适用场景。
+- fail-fast 与 fail-safe 机制。
+
+【并发】
+- 线程生命周期与状态转换，上下文切换的成本。
+- 死锁的四个条件、jstack 检测与预防策略。
+- JMM：可见性、有序性、happens-before；volatile 保证可见性与禁止重排但不保证原子性。
+- synchronized 的 Monitor 原理与锁升级（偏向、轻量、重量），偏向锁已废弃。
+- ReentrantLock 与 synchronized 的差异：可中断、公平锁、Condition、超时获取。
+- CAS 与 ABA 问题，Atomic 系列原理。
+- 线程池核心参数、四种拒绝策略、为什么不推荐 Executors 默认工厂、核心线程数怎么估。
+- AQS 的 state + CLH 队列，Semaphore / CountDownLatch / CyclicBarrier 的用法。
+- ThreadLocal 原理、弱引用与内存泄漏、跨线程传递。
+- CompletableFuture 的编排与异常处理。
+- 虚拟线程（Java 21）的适用场景与调度模型。
+
+【JVM】
+- 运行时数据区：堆、虚拟机栈、本地方法栈、方法区/元空间、程序计数器、直接内存。
+- 对象创建流程、内存布局、访问定位（句柄 vs 直接指针）。
+- GC 判定：引用计数与可达性分析，四种引用（强、软、弱、虚）。
+- GC 算法：标记-清除、复制、标记-整理、分代收集。
+- 收集器演进：Serial → Parallel → CMS → G1 → ZGC，各自适用场景。
+- G1 的 Region 与 Mixed GC，ZGC 的着色指针与读屏障。
+- 双亲委派模型与打破方式（SPI、OSGi、线程上下文类加载器）。
+- OOM 与 GC 频繁的排查路径：jmap、jstat、Heap Dump、GC 日志、arthas。
+
+【MySQL】
+- B+ 树为什么适合磁盘索引（有序、范围查询、叶子链表）。
+- 聚簇索引与二级索引，回表成本，覆盖索引。
+- 联合索引的最左前缀原则与索引下推。
+- 索引失效场景：函数转换、隐式类型转换、OR、LIKE 前导模糊、跳过最左列。
+- EXPLAIN 的 type / key / Extra，Using filesort 与 Using temporary 的含义。
+- ACID、四种隔离级别与各自解决的问题；MySQL 默认 RR。
+- MVCC：隐藏列、Undo Log 版本链、ReadView；当前读与快照读的区别。
+- 锁：表锁与行锁、Record / Gap / Next-Key、意向锁、死锁检测。
+- Redo Log、Undo Log、Binlog 的分工，两阶段提交。
+- 慢 SQL 定位与优化、深度分页优化、读写分离与分库分表策略。
+
+【Redis】
+- 五种基础类型与典型场景，ZSet 为什么用跳表。
+- Bitmap、HyperLogLog、Stream 的适用场景。
+- RDB 与 AOF、混合持久化、fsync 策略取舍。
+- 单线程为什么快，6.0 之后多线程多在哪里。
+- 缓存穿透 / 击穿 / 雪崩的区别与各自解法。
+- 缓存与数据库一致性：延迟双删、Canal 监听 Binlog、最终一致性。
+- 分布式锁：SET NX EX、Lua 释放、Redisson 看门狗、锁续期与误删。
+- BigKey 与 HotKey 的发现和治理，内存淘汰策略。
+- 主从复制、哨兵、Cluster 的 16384 槽与 MOVED/ASK 重定向。
+
+【Spring】
+- IoC 解决什么问题，@Component 与 @Bean 的区别。
+- @Autowired 与 @Resource 的注入规则，构造器注入的优势。
+- Bean 作用域与线程安全，Bean 生命周期各阶段的扩展点。
+- AOP 核心概念，Spring AOP 与 AspectJ 的差异，通知类型。
+- 同类内部调用导致 AOP 失效的原因与解决办法。
+- DispatcherServlet 工作流程，拦截器与过滤器的执行时机。
+- 声明式事务的属性与七种传播行为，事务失效的常见场景（自调用、非 public、异常被吞、异步）。
+- 三级缓存如何解决循环依赖，构造器注入为什么解决不了。
+- Spring Boot 自动配置原理、条件装配、配置文件加载优先级。
+
+【系统设计与场景题】
+先澄清约束（QPS、峰值倍数、数据量、延迟目标、一致性要求），再给核心链路，最后补容量估算、监控、降级与回滚。
+- 秒杀：前置限流 + 缓存库存 + 异步下单，预扣库存与超时回补，幂等键防重。
+- 短链：短码生成与冲突处理、映射存储、热点缓存、防刷与统计。
+- Feed 流：推、拉、推拉结合的取舍，时间线有序与游标分页。
+- 站内消息：未读计数、已读状态、离线补偿、冷热分层。
+- 延时任务：Redis 延迟队列、MQ 延时消息、时间轮，可靠投递与重复执行防护。
+- 登录风控：失败计数 + TTL 锁定，防账号枚举，阈值分级。
+- 扫码登录与 OAuth2：状态机、授权码模式、state 防 CSRF、一次性 code。
+- 抢单：唯一约束 + 乐观锁或 Redis 原子指令，幂等与超时释放。
+- 统计：HyperLogLog 做 UV，计数器做 PV，写入削峰后聚合。
+- RPC 框架：注册发现、序列化、传输、负载均衡、超时重试、熔断隔离。
+- Session 共享：集中式存储（Redis），不建议节点间复制。
+
+【通用追问】
+- 这个机制的底层实现是什么？有什么性能代价？
+- 多线程环境下会有什么问题，怎么保证线程安全？
+- 线上遇到 OOM、GC 频繁、接口变慢，按什么顺序排查？
+- 方案失败后怎么恢复，谁触发补偿，如何防重？

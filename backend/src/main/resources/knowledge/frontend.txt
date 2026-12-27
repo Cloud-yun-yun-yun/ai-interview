@@ -1,0 +1,72 @@
+【使用说明】
+以下是前端方向的内置参考资料，按主题组织。出题时从中选题，用口语提问，不要照读原文，也不要提到"资料""大纲"。
+
+【JavaScript 基础】
+- 8 种数据类型，typeof null 为 object 的历史原因。
+- let / const 与 var：块级作用域、暂时性死区、变量提升。
+- 作用域链与词法作用域，闭包的经典场景（防抖、节流、私有变量、柯里化）与内存泄漏风险。
+- 原型与原型链，__proto__ 与 prototype 的区别，Object.create 与 new 的差异。
+- class 语法糖的本质，extends 与 super 的底层实现。
+- this 的绑定规则：默认、隐式、显式、new、箭头函数。
+- 事件循环：宏任务与微任务的执行顺序，Promise 与 setTimeout 的先后。
+- Promise 状态机、链式调用与错误冒泡，all / allSettled / race 的区别。
+- async / await 的本质，串行 await 与 Promise.all 并行的性能差异。
+- 箭头函数没有 this、arguments、prototype，不能作为构造函数。
+- Map / Set / WeakMap / WeakSet 与 Object、Array 的适用场景。
+- Proxy 与 Reflect，Vue 3 响应式的基础。
+- DOM 操作成本：重排与重绘，DocumentFragment 与批量更新。
+- 事件模型：捕获、目标、冒泡，事件委托，addEventListener 第三个参数。
+- requestAnimationFrame 与 setTimeout 的差异。
+- CommonJS 与 ES Modules 的加载机制差异，Tree-shaking 的前提。
+- TypeScript：接口、泛型、联合类型、类型守卫，与运行时无关。
+
+【React】
+- JSX 本质与合成事件。
+- Fiber 架构：链表结构、可中断渲染、时间切片与优先级调度。
+- 虚拟 DOM 与 Diff：同层比较、key 的作用、Reconciliation。
+- Hooks 规则与原理，为什么不能条件调用；闭包陷阱（stale closure）与解决。
+- useState 批量更新，useEffect 依赖数组与清理函数，useLayoutEffect 与 useEffect 的时机差异。
+- useMemo / useCallback / memo 的适用与滥用。
+- React 18 并发特性：useTransition、useDeferredValue、Suspense。
+- 状态管理：Context、Redux、Zustand、原子化方案的取舍；服务端状态与客户端状态分层。
+- 受控与非受控组件，ref 的使用边界。
+
+【Vue】
+- 响应式原理：Vue 2 的 defineProperty 与 Vue 3 的 Proxy 的本质差异。
+- ref 与 reactive 的区别，解构为什么丢失响应性。
+- Composition API 与 Options API 的逻辑组织差异。
+- 模板编译：模板 → AST → 渲染函数 → 虚拟 DOM，静态提升与 Patch Flag。
+- 更新粒度：Vue 3 的依赖追踪精确更新与 React 整体重渲染的对比。
+- 生命周期与父子组件执行顺序。
+- 组件通信：props / emit、provide / inject、插槽与作用域插槽、状态管理。
+- 虚拟 DOM 与 diff，key 为什么不能用 index。
+- 性能优化：v-if 与 v-show、v-memo、keep-alive、异步组件、虚拟列表。
+- 路由：动态匹配、导航守卫、懒加载；Pinia 与 Vuex 的设计差异。
+
+【浏览器】
+- 关键渲染路径：DOM 树、CSSOM 树、Render 树、布局、绘制、合成。
+- DOMContentLoaded 与 load 的区别，CSS 阻塞渲染但不阻塞解析。
+- script 的阻塞行为，async 与 defer 的差异。
+- 合成层与 GPU 加速：transform、opacity 跳过布局与绘制。
+- 强缓存：Cache-Control 与 Expires；协商缓存：ETag 与 Last-Modified，304。
+- 缓存位置优先级：Service Worker、Memory Cache、Disk Cache。
+- HTTP/1.1 的持久连接与管线化缺陷，HTTP/2 的多路复用与头部压缩，HTTP/3 基于 QUIC 解决队头阻塞。
+- HTTPS 与 TLS 握手流程，证书校验与会话复用。
+- 跨域与 CORS：简单请求与预检请求，常见响应头。
+- XSS 的三种类型与防御（转义、CSP、HttpOnly），CSRF 与 SameSite、Token 校验。
+- Core Web Vitals：LCP、INP、CLS 的阈值与优化手段。
+- 性能 API 与监控：PerformanceObserver、资源计时、错误上报。
+- 内存泄漏排查：DevTools Memory 面板、堆快照对比。
+
+【工程化】
+- Webpack 构建流程，loader 与 plugin 的分工，热更新原理。
+- Vite 的开发态 ESM 与生产构建差异。
+- 代码分割、懒加载、分包策略与产物分析。
+- ESLint、Prettier、husky、lint-staged 的协作。
+- 单元测试、组件测试与 E2E 的边界。
+- 微前端：Module Federation、qiankun 的隔离与通信代价。
+
+【通用追问】
+- 这个 API 底层是怎么实现的？边界情况怎么处理？
+- 你的项目做过哪些性能优化？用什么指标证明有效？
+- 线上出现白屏、卡顿、内存增长，你的排查顺序是什么？
