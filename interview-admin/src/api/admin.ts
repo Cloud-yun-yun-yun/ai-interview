@@ -132,11 +132,70 @@ export const listAppointments = () => http.get<AppointmentItem[]>('/api/admin/ap
 export const createAppointment = (payload: AppointmentCreatePayload) =>
   http.post<number>('/api/admin/appointment/create', payload)
 
-/** 发送邀请码：只绑码不消耗次数，配置对齐成码上的配置，状态转已约面 */
+/** 发送邀请码：只绑码不消耗次数，状态转已约面 */
 export const sendAppointmentInvite = (id: number, inviteCodeId: number) =>
   http.post<void>(`/api/admin/appointment/${id}/send-invite`, { inviteCodeId })
 
-export const cancelAppointment = (id: number) =>
-  http.post<void>(`/api/admin/appointment/${id}/cancel`)
+/** 编辑约面：改人/配置/时间/简历，带 inviteCodeId 就同时发码 */
+export interface AppointmentUpdatePayload extends AppointmentCreatePayload {
+  inviteCodeId?: number | null
+}
+
+export const updateAppointment = (id: number, payload: AppointmentUpdatePayload) =>
+  http.put<void>(`/api/admin/appointment/${id}`, payload)
 
 export const deleteAppointment = (id: number) => http.delete<void>(`/api/admin/appointment/${id}`)
+
+export interface InterviewRecordItem {
+  sessionId: string
+  appointmentId: number
+  candidateName: string
+  candidatePhone: string
+  directionId: string | null
+  directionName: string | null
+  resumeName: string | null
+  /** 计划时长（配置快照） */
+  durationMinutes: number | null
+  /** 实际用时（秒） */
+  durationSeconds: number | null
+  startTime: string | null
+  endTime: string | null
+  sessionStatus: 'CREATED' | 'IN_PROGRESS' | 'FINISHED' | 'ABORTED'
+  videoStatus: 'NONE' | 'UPLOADING' | 'READY' | 'FAILED'
+  createTime: string
+}
+
+/** 面试记录列表：企业端正式考试，字段全是记录里的快照 */
+export const listInterviewRecords = () =>
+  http.get<InterviewRecordItem[]>('/api/admin/interview-record/list')
+
+export interface DashboardStats {
+  /** 还能发给人的邀请码数量 */
+  availableCodes: number
+  /** 已建约面、还没发码 */
+  pendingInvite: number
+  /** 已发码、还没开考 */
+  awaitingExam: number
+  /** 正在考试 */
+  inProgress: number
+  /** 已完成人数 */
+  finished: number
+  /** 未来 14 天面试排期（含 0 人的日子，保证横轴连续） */
+  schedule: Array<{
+    date: string
+    label: string
+    weekday: string
+    count: number
+    names: string[]
+  }>
+  /** 面试记录状态构成 */
+  recordStatus: {
+    finished: number
+    inProgress: number
+    aborted: number
+    notStarted: number
+  }
+}
+
+/** 工作台统计：可用码 / 队列人数 / 排期 / 记录状态 / 方向分布 */
+export const getDashboardStats = () => http.get<DashboardStats>('/api/admin/dashboard/stats')

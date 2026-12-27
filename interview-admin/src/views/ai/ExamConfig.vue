@@ -195,6 +195,7 @@ async function handleDelete(row: ExamConfigItem) {
       v-model:page="page"
       v-model:page-size="pageSize"
       :loading="loading"
+      fill
       action-text="新增配置"
       :action-icon="Plus"
       empty-text="还没有面试配置，点右上角「新增配置」创建第一条"
@@ -274,5 +275,11 @@ async function handleDelete(row: ExamConfigItem) {
 </template>
 
 <style scoped>
+/* 一屏放下：筛选区固定，表格卡片撑满剩余高度，表体内部滚动 */
+.page {
+  height: 100%;
+  min-height: 0;
+}
+
 /* 配置里不再有候选人简历：简历属于个人数据，放在约面（appointment.resume_id）上 */
 </style>

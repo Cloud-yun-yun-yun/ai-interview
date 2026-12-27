@@ -183,6 +183,7 @@ function formatTime(value?: string | null) {
       v-model:page="page"
       v-model:page-size="pageSize"
       :loading="loading"
+      fill
       action-text="生成邀请码"
       :action-icon="Plus"
       empty-text="还没有邀请码，点右上角「生成邀请码」创建第一个"
@@ -271,6 +272,12 @@ function formatTime(value?: string | null) {
 </template>
 
 <style scoped>
+/* 一屏放下：筛选区固定，表格卡片撑满剩余高度，表体内部滚动 */
+.page {
+  height: 100%;
+  min-height: 0;
+}
+
 .code-text {
   font-family: Consolas, 'Courier New', monospace;
   letter-spacing: 0.5px;

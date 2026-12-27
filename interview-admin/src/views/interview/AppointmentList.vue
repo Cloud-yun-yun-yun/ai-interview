@@ -5,16 +5,14 @@ import { Plus, Refresh } from '@element-plus/icons-vue'
 import FilterCard from '@/components/admin/FilterCard.vue'
 import TableCard from '@/components/admin/TableCard.vue'
 import {
-  cancelAppointment,
   createAppointment,
   deleteAppointment,
   listAppointments,
   listExamConfigs,
   listInviteCodes,
-  sendAppointmentInvite,
+  updateAppointment,
   uploadCandidateResume,
   type AppointmentItem,
-  type CandidateResumeVO,
   type ExamConfigItem,
   type InviteCodeItem,
 } from '@/api/admin'
@@ -41,14 +39,44 @@ const pageSize = ref(10)
 
 const dialogVisible = ref(false)
 const submitting = ref(false)
+/** null = 新建，有值 = 编辑这条 */
+const editingId = ref<number | null>(null)
+const dialogTitle = computed(() => (editingId.value ? '编辑约面' : '新建约面'))
 const formRef = ref<FormInstance>()
+
 const form = reactive({
   candidateName: '',
   candidatePhone: '',
   voiceConfigId: null as number | null,
-  interviewTime: '' as string,
+  resumeId: null as number | null,
+  resumeName: '',
+  /** 约面时间拆成「日期 + 小时」，只让选到小时，且不能挑过去 */
+  interviewDate: '' as string,
+  interviewHour: '' as string,
   remark: '',
+  inviteCodeId: null as number | null,
 })
+
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
+
+function todayStr() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** 只能选今天及以后 */
+function disabledDate(date: Date) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return date.getTime() < today.getTime()
+}
+
+/** 选的是今天时，过去的小时置灰不可选 */
+function hourDisabled(hour: string) {
+  if (form.interviewDate !== todayStr()) return false
+  return Number(hour) < new Date().getHours()
+}
+
 const rules: FormRules<typeof form> = {
   candidateName: [{ required: true, message: '请填写候选人姓名', trigger: 'blur' }],
   candidatePhone: [
@@ -60,28 +88,20 @@ const rules: FormRules<typeof form> = {
 
 /** 简历是个人数据，挂在约面上：先调上传接口拿 id，再随表单一起提交 */
 const uploadState = ref<'idle' | 'uploading' | 'success' | 'error'>('idle')
-const uploaded = ref<CandidateResumeVO | null>(null)
 const fileInput = ref<HTMLInputElement>()
 
 const uploadButtonText = computed(() => {
   if (uploadState.value === 'uploading') return '上传中…'
-  if (uploadState.value === 'success' || uploadState.value === 'error') return '重新上传'
+  if (form.resumeId) return '重新上传'
   return '上传简历'
 })
 
 const uploadHint = computed(() => {
   if (uploadState.value === 'uploading') return '正在解析简历…'
-  if (uploadState.value === 'success') return `已上传：${uploaded.value?.name ?? ''}`
+  if (form.resumeId) return `已上传：${form.resumeName || '简历'}`
   if (uploadState.value === 'error') return '上传失败，可重试'
   return '可选，不上传就是通用面试'
 })
-
-/** 发送邀请码弹窗 */
-const sendVisible = ref(false)
-const sending = ref(false)
-const sendTarget = ref<AppointmentItem | null>(null)
-const sendCodeId = ref<number | null>(null)
-const sendCode = computed(() => codes.value.find((c) => c.id === sendCodeId.value) ?? null)
 
 onMounted(() => {
   void loadAll()
@@ -120,6 +140,13 @@ function codeStatusText(code: InviteCodeItem) {
   return '可用'
 }
 
+/** 可选码：可用码 + 当前这条已绑定的码（换码时能看见它有谁的） */
+const inviteOptions = computed(() =>
+  codes.value.filter((c) => codeUsable(c) || c.id === form.inviteCodeId),
+)
+
+const pickedCode = computed(() => codes.value.find((c) => c.id === form.inviteCodeId) ?? null)
+
 const filtered = computed(() =>
   rows.value.filter((row) => {
     const kw = query.keyword.trim()
@@ -152,14 +179,38 @@ function onReset() {
   page.value = 1
 }
 
-function openDialog() {
+function resetForm() {
   form.candidateName = ''
   form.candidatePhone = ''
   form.voiceConfigId = configs.value[0]?.id ?? null
-  form.interviewTime = ''
+  form.resumeId = null
+  form.resumeName = ''
+  form.interviewDate = ''
+  form.interviewHour = ''
   form.remark = ''
-  uploaded.value = null
+  form.inviteCodeId = null
   uploadState.value = 'idle'
+}
+
+function openCreate() {
+  editingId.value = null
+  resetForm()
+  dialogVisible.value = true
+}
+
+/** 编辑：时间、姓名、配置、简历、备注都能改，顺手发码 */
+function openEdit(row: AppointmentItem) {
+  editingId.value = row.id
+  form.candidateName = row.candidateName
+  form.candidatePhone = row.candidatePhone
+  form.voiceConfigId = row.voiceConfigId
+  form.resumeId = row.resumeId
+  form.resumeName = row.resumeName ?? ''
+  form.interviewDate = row.interviewTime ? row.interviewTime.slice(0, 10) : ''
+  form.interviewHour = row.interviewTime ? row.interviewTime.slice(11, 13) : ''
+  form.remark = row.remark ?? ''
+  form.inviteCodeId = row.inviteCodeId
+  uploadState.value = row.resumeId ? 'success' : 'idle'
   dialogVisible.value = true
 }
 
@@ -173,7 +224,9 @@ async function onFileChange(event: Event) {
   if (!file) return
   uploadState.value = 'uploading'
   try {
-    uploaded.value = await uploadCandidateResume(file)
+    const resume = await uploadCandidateResume(file)
+    form.resumeId = resume.id
+    form.resumeName = resume.name
     uploadState.value = 'success'
     ElMessage.success('简历上传成功')
   } catch (e) {
@@ -184,81 +237,71 @@ async function onFileChange(event: Event) {
   }
 }
 
+function clearResume() {
+  form.resumeId = null
+  form.resumeName = ''
+  uploadState.value = 'idle'
+}
+
 async function submit() {
   if (!formRef.value) return
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid || !form.voiceConfigId) return
 
+  // 日期和小时要么都填，要么都不填（都不填 = 先建单后约时间）
+  if ((form.interviewDate && !form.interviewHour) || (!form.interviewDate && form.interviewHour)) {
+    ElMessage.warning('预约时间要选完整的「日期 + 小时」')
+    return
+  }
+  if (form.interviewDate && form.interviewHour) {
+    const now = new Date()
+    const picked = new Date(`${form.interviewDate}T${form.interviewHour}:00:00`)
+    const currentHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours())
+    if (picked.getTime() < currentHour.getTime()) {
+      ElMessage.warning('预约时间不能早于当前时间')
+      return
+    }
+  }
+
+  const payload = {
+    candidateName: form.candidateName.trim(),
+    candidatePhone: form.candidatePhone.trim(),
+    voiceConfigId: form.voiceConfigId,
+    resumeId: form.resumeId,
+    interviewTime: form.interviewDate && form.interviewHour
+      ? `${form.interviewDate}T${form.interviewHour}:00:00`
+      : null,
+    remark: form.remark.trim(),
+    inviteCodeId: form.inviteCodeId,
+  }
+
   submitting.value = true
   try {
-    await createAppointment({
-      candidateName: form.candidateName.trim(),
-      candidatePhone: form.candidatePhone.trim(),
-      voiceConfigId: form.voiceConfigId,
-      resumeId: uploaded.value?.id ?? null,
-      interviewTime: form.interviewTime || null,
-      remark: form.remark.trim(),
-    })
+    if (editingId.value) {
+      await updateAppointment(editingId.value, payload)
+      ElMessage.success('已保存')
+    } else {
+      const id = await createAppointment(payload)
+      // 新建时顺手选了码，就再走一次编辑把码签上（一码一人）
+      if (payload.inviteCodeId) await updateAppointment(id, payload)
+      ElMessage.success('约面已创建')
+    }
     dialogVisible.value = false
-    ElMessage.success('约面已创建')
     await loadAll()
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '创建失败')
+    ElMessage.error(e instanceof Error ? e.message : '保存失败')
   } finally {
     submitting.value = false
   }
 }
 
-function openSend(row: AppointmentItem) {
-  sendTarget.value = row
-  sendCodeId.value = null
-  sendVisible.value = true
-}
-
-async function confirmSend() {
-  if (!sendTarget.value || !sendCodeId.value) {
-    ElMessage.warning('请选择邀请码')
-    return
-  }
-  sending.value = true
-  try {
-    await sendAppointmentInvite(sendTarget.value.id, sendCodeId.value)
-    sendVisible.value = false
-    ElMessage.success(`已发给 ${sendTarget.value.candidateName}`)
-    await loadAll()
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '发送失败')
-  } finally {
-    sending.value = false
-  }
-}
-
-async function handleCancel(row: AppointmentItem) {
-  try {
-    await ElMessageBox.confirm(`确定取消「${row.candidateName}」的约面吗？`, '取消约面', {
-      type: 'warning',
-      confirmButtonText: '取消约面',
-      cancelButtonText: '再想想',
-    })
-  } catch {
-    return
-  }
-  try {
-    await cancelAppointment(row.id)
-    ElMessage.success('已取消')
-    await loadAll()
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '取消失败')
-  }
-}
-
 async function handleDelete(row: AppointmentItem) {
   try {
-    await ElMessageBox.confirm(`删除后不可恢复，确定删除「${row.candidateName}」的约面吗？`, '删除确认', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      `删除后不可恢复，已发的邀请码会回到可用池。确定删除「${row.candidateName}」的约面吗？`,
+      '删除确认',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
   } catch {
     return
   }
@@ -294,7 +337,7 @@ function formatTime(value?: string | null) {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page appointment-page">
     <FilterCard @search="onSearch" @reset="onReset">
       <el-form-item label="候选人/配置">
         <el-input
@@ -310,80 +353,65 @@ function formatTime(value?: string | null) {
           <el-option label="待发码" value="PENDING" />
           <el-option label="已约面" value="CONFIRMED" />
           <el-option label="已完成" value="COMPLETED" />
-          <el-option label="已取消" value="CANCELLED" />
         </el-select>
       </el-form-item>
     </FilterCard>
 
     <TableCard
       title="约面列表"
-      tip="一条约面 = 一个人一次面试：简历挂在人身上，点「发送邀请码」把码临时绑到这条约面。"
+      tip="一条约面 = 一个人一次面试；点「编辑」能改时间和简历，也能顺手把邀请码发给这个人。"
       :rows="pageRows"
       :total="filtered.length"
       v-model:page="page"
       v-model:page-size="pageSize"
       :loading="loading"
+      fill
       action-text="新建约面"
       :action-icon="Plus"
       empty-text="还没有约面，点右上角「新建约面」创建第一条"
-      @action="openDialog"
+      @action="openCreate"
     >
       <template #toolbar>
         <el-button :icon="Refresh" @click="loadAll">刷新</el-button>
       </template>
 
-      <el-table-column prop="candidateName" label="候选人" width="100" show-overflow-tooltip />
-      <el-table-column prop="candidatePhone" label="手机号" width="130" />
-      <el-table-column prop="voiceConfigName" label="面试配置" min-width="170" show-overflow-tooltip />
-      <el-table-column label="简历" width="140" show-overflow-tooltip>
+      <el-table-column prop="candidateName" label="候选人" min-width="100" show-overflow-tooltip />
+      <el-table-column prop="candidatePhone" label="手机号" width="120" />
+      <el-table-column prop="voiceConfigName" label="面试配置" min-width="160" show-overflow-tooltip />
+      <el-table-column label="简历" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
           <span :class="{ muted: !row.resumeName }">{{ row.resumeName || '未上传' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="邀请码" width="160">
+      <el-table-column label="邀请码" width="150">
         <template #default="{ row }">
           <span :class="['code-text', { muted: !row.inviteCode }]">{{ row.inviteCode || '未发送' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="预约时间" width="150">
+      <el-table-column label="预约时间" width="145">
         <template #default="{ row }">{{ formatTime(row.interviewTime) }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="statusType(row.status)" size="small" effect="light">
             {{ statusText(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="remark" label="备注" width="130" show-overflow-tooltip />
-      <el-table-column label="操作" width="190" fixed="right">
+      <el-table-column prop="remark" label="备注" min-width="100" show-overflow-tooltip />
+      <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
-          <el-button
-            link
-            type="primary"
-            :disabled="row.status === 'CANCELLED' || row.status === 'COMPLETED'"
-            @click="openSend(row)"
-          >
-            发送邀请码
-          </el-button>
-          <el-button
-            link
-            type="primary"
-            :disabled="row.status === 'CANCELLED' || row.status === 'COMPLETED'"
-            @click="handleCancel(row)"
-          >
-            取消
-          </el-button>
+          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
         </template>
       </el-table-column>
     </TableCard>
 
-    <!-- 新建约面：简历跟人走，所以上传入口在这里 -->
+    <!-- 新建 / 编辑同一个弹窗：编辑里能改时间、姓名、简历，也能发邀请码 -->
     <el-dialog
       v-model="dialogVisible"
-      title="新建约面"
-      width="540px"
+      :title="dialogTitle"
+      width="560px"
       :close-on-click-modal="false"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="96px">
@@ -415,17 +443,66 @@ function formatTime(value?: string | null) {
           <el-button size="small" :loading="uploadState === 'uploading'" @click="pickFile">
             {{ uploadButtonText }}
           </el-button>
-          <span class="upload-hint" :class="`is-${uploadState}`">{{ uploadHint }}</span>
+          <span v-if="form.resumeId" class="upload-hint is-success">{{ uploadHint }}</span>
+          <span v-else class="upload-hint" :class="`is-${uploadState}`">{{ uploadHint }}</span>
+          <el-button v-if="form.resumeId" link type="danger" size="small" @click="clearResume">
+            清除
+          </el-button>
         </el-form-item>
 
         <el-form-item label="预约时间">
-          <el-date-picker
-            v-model="form.interviewTime"
-            type="datetime"
-            placeholder="可留空，先建单后约时间"
-            value-format="YYYY-MM-DDTHH:mm:ss"
-            style="width: 100%"
-          />
+          <div class="time-row">
+            <el-date-picker
+              v-model="form.interviewDate"
+              type="date"
+              placeholder="选日期"
+              value-format="YYYY-MM-DD"
+              :disabled-date="disabledDate"
+              :clearable="false"
+              style="flex: 1"
+            />
+            <el-select
+              v-model="form.interviewHour"
+              placeholder="时"
+              clearable
+              style="width: 108px"
+            >
+              <el-option
+                v-for="h in HOURS"
+                :key="h"
+                :label="`${h}:00`"
+                :value="h"
+                :disabled="hourDisabled(h)"
+              />
+            </el-select>
+          </div>
+          <div class="form-tip">只精确到小时；今天只开放当前小时及以后，过去的日期不可选。</div>
+        </el-form-item>
+
+        <el-form-item label="邀请码">
+          <el-select v-model="form.inviteCodeId" placeholder="可留空，先建单后发码" clearable style="width: 100%">
+            <el-option
+              v-for="c in inviteOptions"
+              :key="c.id"
+              :label="c.code"
+              :value="c.id"
+              :disabled="!codeUsable(c) && c.id !== form.inviteCodeId"
+            >
+              <span>{{ c.code }}</span>
+              <span class="option-status" :class="{ 'is-off': !codeUsable(c) }">
+                {{ codeStatusText(c) }}
+              </span>
+            </el-option>
+          </el-select>
+          <div class="form-tip">
+            <template v-if="pickedCode">
+              有效期：{{ pickedCode.expireAt ? formatTime(pickedCode.expireAt) : '长期有效' }}；保存后这个码就签给当前候选人，别人用不了。
+            </template>
+            <template v-else>
+              可留空；选了码点保存即发送，那条约面会变成「已约面」。
+            </template>
+          </div>
+          <div v-if="!codes.length" class="form-tip">还没有邀请码，先去「邀请码管理」生成一个</div>
         </el-form-item>
 
         <el-form-item label="备注">
@@ -442,70 +519,8 @@ function formatTime(value?: string | null) {
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submit">创建</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 发送邀请码：选一个码，配置 / 有效期 / 可用状态都从码上带出来 -->
-    <el-dialog
-      v-model="sendVisible"
-      title="发送邀请码"
-      width="500px"
-      :close-on-click-modal="false"
-    >
-      <el-form label-width="92px">
-        <el-form-item label="候选人">
-          <span class="readonly-text">
-            {{ sendTarget?.candidateName }} · {{ sendTarget?.candidatePhone }}
-          </span>
-        </el-form-item>
-
-        <el-form-item label="邀请码">
-          <el-select v-model="sendCodeId" placeholder="请选择一个可用邀请码" style="width: 100%">
-            <el-option
-              v-for="c in codes"
-              :key="c.id"
-              :label="c.code"
-              :value="c.id"
-              :disabled="!codeUsable(c)"
-            >
-              <span>{{ c.code }}</span>
-              <span class="option-status" :class="{ 'is-off': !codeUsable(c) }">
-                {{ codeStatusText(c) }}
-              </span>
-            </el-option>
-          </el-select>
-          <div v-if="!codes.length" class="form-tip">
-            还没有邀请码，先去「邀请码管理」生成一个
-          </div>
-        </el-form-item>
-
-        <el-form-item label="考试配置">
-          <span class="readonly-text">{{ sendTarget?.voiceConfigName || '-' }}</span>
-        </el-form-item>
-
-        <el-form-item label="有效期至">
-          <span class="readonly-text">
-            {{ sendCode ? (sendCode.expireAt ? formatTime(sendCode.expireAt) : '长期有效') : '-' }}
-          </span>
-        </el-form-item>
-
-        <el-form-item label="可用状态">
-          <el-tag v-if="sendCode" :type="codeUsable(sendCode) ? 'success' : 'info'" size="small">
-            {{ codeStatusText(sendCode) }}
-          </el-tag>
-          <span v-else class="readonly-text">-</span>
-        </el-form-item>
-      </el-form>
-
-      <div class="send-tip">
-        一个码只给一个人：发送后该码即被占用（不再是可用状态），这条约面变为「已约面」。
-      </div>
-
-      <template #footer>
-        <el-button @click="sendVisible = false">取消</el-button>
-        <el-button type="primary" :loading="sending" :disabled="!sendCodeId" @click="confirmSend">
-          发送
+        <el-button type="primary" :loading="submitting" @click="submit">
+          {{ editingId ? '保存' : '创建' }}
         </el-button>
       </template>
     </el-dialog>
@@ -513,6 +528,12 @@ function formatTime(value?: string | null) {
 </template>
 
 <style scoped>
+/* 一屏放下：筛选区固定，表格卡片吃掉剩余高度，表格内部滚动 */
+.appointment-page {
+  height: 100%;
+  min-height: 0;
+}
+
 .code-text {
   font-family: Consolas, 'Courier New', monospace;
   letter-spacing: 0.5px;
@@ -521,10 +542,6 @@ function formatTime(value?: string | null) {
 
 .muted {
   color: #a8a294;
-}
-
-.readonly-text {
-  color: #4a453a;
 }
 
 .hidden-file {
@@ -548,7 +565,14 @@ function formatTime(value?: string | null) {
 .form-tip {
   margin-top: 6px;
   font-size: 12px;
+  line-height: 1.6;
   color: #8a8272;
+}
+
+.time-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
 }
 
 .option-status {
@@ -559,14 +583,5 @@ function formatTime(value?: string | null) {
 
 .option-status.is-off {
   color: #a8a294;
-}
-
-.send-tip {
-  font-size: 12px;
-  line-height: 1.6;
-  color: #8a8272;
-  background: #f7f3e9;
-  border-radius: 6px;
-  padding: 8px 10px;
 }
 </style>

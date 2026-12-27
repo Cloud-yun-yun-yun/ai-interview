@@ -38,12 +38,6 @@ const router = createRouter({
           component: () => import('@/views/interview/InterviewRecord.vue'),
           meta: { title: '面试记录', group: '面试管理' },
         },
-        {
-          path: 'interview/result',
-          name: 'CandidateResult',
-          component: () => import('@/views/interview/CandidateResult.vue'),
-          meta: { title: '候选人考试情况', group: '面试管理' },
-        },
         // ---------- AI 配置 ----------
         {
           path: 'ai/exam-config',

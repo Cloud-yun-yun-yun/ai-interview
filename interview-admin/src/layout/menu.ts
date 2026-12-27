@@ -18,7 +18,6 @@ export const menus: MenuItem[] = [
     children: [
       { title: '约面管理', icon: 'AlarmClock', path: '/interview/appointment' },
       { title: '面试记录', icon: 'Tickets', path: '/interview/record' },
-      { title: '候选人考试情况', icon: 'DataAnalysis', path: '/interview/result' },
     ],
   },
   {

@@ -11,8 +11,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * 语音面试会话：点击开始时登记，sessionId 作为前端路径参数进入面试页。
- * 实时面试，退出即结束（无"进行中"中间态）。
+ * 个人自助面试会话：点击开始即登记，sessionId 作为前端路径参数进入面试页。
+ * 只用于体验练手 —— 不计时、不留考试过程、不挂录像、不关联约面。
+ * 企业端正式考试见 {@link InterviewRecord}。
  */
 @Data
 @TableName("voice_interview_session")
@@ -21,7 +22,9 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class VoiceInterviewSession {
 
+    /** 已登记 */
     public static final String STATUS_CREATED = "CREATED";
+    /** 已结束（退出即结束，无"进行中"中间态） */
     public static final String STATUS_FINISHED = "FINISHED";
 
     @TableId(type = IdType.AUTO)

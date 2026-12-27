@@ -4,6 +4,7 @@ import type { Component } from 'vue'
 /**
  * 列表页表格卡片：统一「标题 + 说明 + 右上主操作」工具栏、表格空态与分页。
  * 列定义用默认插槽传入 el-table-column，额外按钮用 #toolbar 插槽。
+ * fill：让卡片撑满父容器，表格区域内部滚动（页面只要一屏时用）。
  */
 withDefaults(
   defineProps<{
@@ -18,8 +19,9 @@ withDefaults(
     actionText?: string
     actionIcon?: Component
     emptyText?: string
+    fill?: boolean
   }>(),
-  { loading: false, tip: '', actionText: '', emptyText: '暂无数据' },
+  { loading: false, tip: '', actionText: '', emptyText: '暂无数据', fill: false },
 )
 
 const emit = defineEmits<{
@@ -30,7 +32,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <el-card shadow="never" class="page-card">
+  <el-card shadow="never" class="page-card table-card" :class="{ 'is-fill': fill }">
     <div class="table-toolbar">
       <span class="table-title">{{ title }}</span>
       <div class="toolbar-actions">
@@ -47,14 +49,22 @@ const emit = defineEmits<{
     </div>
     <p v-if="tip" class="card-tip table-tip">{{ tip }}</p>
 
-    <el-table v-loading="loading" :data="rows" stripe style="width: 100%">
-      <slot />
-      <template #empty>
-        <slot name="empty">
-          <div class="empty-text">{{ emptyText }}</div>
-        </slot>
-      </template>
-    </el-table>
+    <div class="table-wrap">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        :height="fill ? '100%' : undefined"
+        stripe
+        style="width: 100%"
+      >
+        <slot />
+        <template #empty>
+          <slot name="empty">
+            <div class="empty-text">{{ emptyText }}</div>
+          </slot>
+        </template>
+      </el-table>
+    </div>
 
     <div class="pager">
       <el-pagination
@@ -72,6 +82,28 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+.table-card.is-fill {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.table-card.is-fill :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.table-wrap {
+  min-height: 0;
+}
+
+.table-card.is-fill .table-wrap {
+  flex: 1;
+}
+
 .table-toolbar {
   margin-bottom: 4px;
 }

@@ -1,6 +1,7 @@
 package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.yun.aiinterview.entity.Appointment;
 import com.yun.aiinterview.entity.CandidateResume;
 import com.yun.aiinterview.entity.InviteCode;
@@ -12,6 +13,7 @@ import com.yun.aiinterview.mapper.InviteCodeMapper;
 import com.yun.aiinterview.mapper.VoiceInterviewConfigMapper;
 import com.yun.aiinterview.pojo.dto.AppointmentCreateDTO;
 import com.yun.aiinterview.pojo.dto.AppointmentSendInviteDTO;
+import com.yun.aiinterview.pojo.dto.AppointmentUpdateDTO;
 import com.yun.aiinterview.pojo.vo.AppointmentVO;
 import com.yun.aiinterview.utils.InviteCodeGenerator;
 import com.yun.aiinterview.utils.SecurityUtil;
@@ -20,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,6 +100,7 @@ public class AppointmentService {
         if (dto.getResumeId() != null && resumeMapper.selectById(dto.getResumeId()) == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "简历不存在：" + dto.getResumeId());
         }
+        requireNotPast(dto.getInterviewTime());
 
         Appointment appointment = Appointment.builder()
                 .candidateName(dto.getCandidateName().trim())
@@ -139,19 +144,51 @@ public class AppointmentService {
         log.info("约面 {} 发送邀请码 {}", id, InviteCodeGenerator.format(code.getCode()));
     }
 
-    public void cancel(Long id) {
-        Appointment appointment = appointmentMapper.selectById(id);
-        if (appointment == null) {
+    /**
+     * 编辑约面：改人、改配置、改时间、换简历。
+     * 带了 inviteCodeId 就同一次提交里发码/换码（先释放旧码，再占用新码），状态转「已约面」。
+     */
+    public void update(Long id, AppointmentUpdateDTO dto) {
+        Appointment existing = appointmentMapper.selectById(id);
+        if (existing == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "约面不存在：" + id);
         }
-        if (Appointment.STATUS_COMPLETED.equals(appointment.getStatus())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "已完成的约面不能取消");
+        VoiceInterviewConfig config = configMapper.selectById(dto.getVoiceConfigId());
+        if (config == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "面试配置不存在：" + dto.getVoiceConfigId());
         }
-        Appointment update = new Appointment();
-        update.setId(id);
-        update.setStatus(Appointment.STATUS_CANCELLED);
-        appointmentMapper.updateById(update);
-        log.info("取消约面：id={}, 候选人={}", id, appointment.getCandidateName());
+        if (dto.getResumeId() != null && resumeMapper.selectById(dto.getResumeId()) == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "简历不存在：" + dto.getResumeId());
+        }
+        requireNotPast(dto.getInterviewTime());
+
+        // updateById 会忽略 null，清简历 / 清时间必须走 wrapper 显式 set
+        LambdaUpdateWrapper<Appointment> update = new LambdaUpdateWrapper<Appointment>()
+                .eq(Appointment::getId, id)
+                .set(Appointment::getCandidateName, dto.getCandidateName().trim())
+                .set(Appointment::getCandidatePhone, dto.getCandidatePhone().trim())
+                .set(Appointment::getVoiceConfigId, config.getId())
+                .set(Appointment::getResumeId, dto.getResumeId())
+                .set(Appointment::getInterviewTime, dto.getInterviewTime())
+                .set(Appointment::getRemark, dto.getRemark());
+
+        if (dto.getInviteCodeId() != null) {
+            InviteCode target = inviteCodeMapper.selectById(dto.getInviteCodeId());
+            boolean sameCode = target != null && id.equals(target.getAppointmentId());
+            if (!sameCode) {
+                if (Appointment.STATUS_COMPLETED.equals(existing.getStatus())) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST, "已完成的约面不能再发邀请码");
+                }
+                InviteCode code = inviteCodeService.requireUsable(dto.getInviteCodeId());
+                inviteCodeService.releaseByAppointment(id);
+                inviteCodeService.occupy(code.getId(), id);
+                update.set(Appointment::getStatus, Appointment.STATUS_CONFIRMED);
+                log.info("约面 {} 发送邀请码 {}", id, InviteCodeGenerator.format(code.getCode()));
+            }
+        }
+
+        appointmentMapper.update(null, update);
+        log.info("编辑约面：id={}, 候选人={}", id, dto.getCandidateName());
     }
 
     /** 删约面时把码释放回可用池，否则这个码就永远占着没人能用 */
@@ -162,5 +199,16 @@ public class AppointmentService {
         inviteCodeService.releaseByAppointment(id);
         appointmentMapper.deleteById(id);
         log.info("删除约面并释放邀请码：id={}", id);
+    }
+
+    /** 约面时间只到小时粒度，比较基准也取「当前整点」，不允许约在过去 */
+    private void requireNotPast(LocalDateTime interviewTime) {
+        if (interviewTime == null) {
+            return;
+        }
+        LocalDateTime currentHour = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS);
+        if (interviewTime.isBefore(currentHour)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "预约时间不能早于当前时间");
+        }
     }
 }
