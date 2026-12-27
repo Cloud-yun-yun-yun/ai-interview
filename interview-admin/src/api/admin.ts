@@ -74,18 +74,17 @@ export interface InviteCodeItem {
   id: number
   code: string
   rawCode: string
-  voiceConfigId: number
-  voiceConfigName: string
-  maxUses: number | null
-  usedCount: number
   expireAt: string | null
-  status: 'ACTIVE' | 'DISABLED'
+  /** false = 手动禁用 */
+  enabled: boolean
+  /** 占用的约面 id；非空 = 已分配给人 */
+  appointmentId: number | null
+  candidateName: string | null
+  usedAt: string | null
   createTime: string
 }
 
 export interface InviteCodeCreatePayload {
-  voiceConfigId: number
-  maxUses: number | null
   expireAt: string | null
   remark: string
 }
@@ -93,6 +92,51 @@ export interface InviteCodeCreatePayload {
 /** 邀请码列表 */
 export const listInviteCodes = () => http.get<InviteCodeItem[]>('/api/admin/invite-code/list')
 
-/** 生成邀请码：只绑配置，不绑人 */
+/** 生成邀请码：一码一人，生成时只定有效期，不绑人也不绑配置 */
 export const createInviteCode = (payload: InviteCodeCreatePayload) =>
   http.post<InviteCodeItem>('/api/admin/invite-code/create', payload)
+
+/** 启用/禁用：禁用后发不出这个码，有效期与使用记录保留 */
+export const setInviteCodeEnabled = (id: number, enabled: boolean) =>
+  http.put<void>(`/api/admin/invite-code/${id}/enabled?enabled=${enabled}`)
+
+export interface AppointmentItem {
+  id: number
+  candidateName: string
+  candidatePhone: string
+  voiceConfigId: number
+  voiceConfigName: string
+  resumeId: number | null
+  resumeName: string | null
+  inviteCodeId: number | null
+  inviteCode: string | null
+  interviewTime: string | null
+  status: 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED'
+  remark: string | null
+  createTime: string
+}
+
+export interface AppointmentCreatePayload {
+  candidateName: string
+  candidatePhone: string
+  voiceConfigId: number
+  resumeId: number | null
+  interviewTime: string | null
+  remark: string
+}
+
+/** 约面列表：已摊平配置名 / 简历名 / 邀请码 */
+export const listAppointments = () => http.get<AppointmentItem[]>('/api/admin/appointment/list')
+
+/** 新建约面：简历在这里挂，不在面试配置上挂 */
+export const createAppointment = (payload: AppointmentCreatePayload) =>
+  http.post<number>('/api/admin/appointment/create', payload)
+
+/** 发送邀请码：只绑码不消耗次数，配置对齐成码上的配置，状态转已约面 */
+export const sendAppointmentInvite = (id: number, inviteCodeId: number) =>
+  http.post<void>(`/api/admin/appointment/${id}/send-invite`, { inviteCodeId })
+
+export const cancelAppointment = (id: number) =>
+  http.post<void>(`/api/admin/appointment/${id}/cancel`)
+
+export const deleteAppointment = (id: number) => http.delete<void>(`/api/admin/appointment/${id}`)

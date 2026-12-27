@@ -1,0 +1,166 @@
+package com.yun.aiinterview.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.yun.aiinterview.entity.Appointment;
+import com.yun.aiinterview.entity.CandidateResume;
+import com.yun.aiinterview.entity.InviteCode;
+import com.yun.aiinterview.entity.VoiceInterviewConfig;
+import com.yun.aiinterview.handler.BusinessException;
+import com.yun.aiinterview.mapper.AppointmentMapper;
+import com.yun.aiinterview.mapper.CandidateResumeMapper;
+import com.yun.aiinterview.mapper.InviteCodeMapper;
+import com.yun.aiinterview.mapper.VoiceInterviewConfigMapper;
+import com.yun.aiinterview.pojo.dto.AppointmentCreateDTO;
+import com.yun.aiinterview.pojo.dto.AppointmentSendInviteDTO;
+import com.yun.aiinterview.pojo.vo.AppointmentVO;
+import com.yun.aiinterview.utils.InviteCodeGenerator;
+import com.yun.aiinterview.utils.SecurityUtil;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * 约面：一次面试的计划单 = 一个人 + 一套配置 + 可选简历 + 一个专属邀请码。
+ * 配置挂在这里（一次面试一套参数，天然唯一），码只是这单的凭证，一码一人。
+ */
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class AppointmentService {
+
+    private final AppointmentMapper appointmentMapper;
+    private final VoiceInterviewConfigMapper configMapper;
+    private final CandidateResumeMapper resumeMapper;
+    private final InviteCodeMapper inviteCodeMapper;
+    private final InviteCodeService inviteCodeService;
+
+    public List<AppointmentVO> list() {
+        List<Appointment> rows = appointmentMapper.selectList(
+                new LambdaQueryWrapper<Appointment>().orderByDesc(Appointment::getId));
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> configIds = rows.stream().map(Appointment::getVoiceConfigId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> configNames = configIds.isEmpty() ? Map.of()
+                : configMapper.selectBatchIds(configIds).stream()
+                        .collect(Collectors.toMap(VoiceInterviewConfig::getId,
+                                VoiceInterviewConfig::getConfigName, (a, b) -> a));
+
+        Set<Long> resumeIds = rows.stream().map(Appointment::getResumeId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> resumeNames = resumeIds.isEmpty() ? Map.of()
+                : resumeMapper.selectBatchIds(resumeIds).stream()
+                        .collect(Collectors.toMap(CandidateResume::getId,
+                                CandidateResume::getName, (a, b) -> a));
+
+        // 码从自己这边指向约面（invite_code.appointment_id），一码一人，所以按约面 id 取回唯一一条
+        Set<Long> appointmentIds = rows.stream().map(Appointment::getId).collect(Collectors.toSet());
+        Map<Long, InviteCode> codeByAppointment = inviteCodeMapper.selectList(
+                        new LambdaQueryWrapper<InviteCode>().in(InviteCode::getAppointmentId, appointmentIds))
+                .stream()
+                .collect(Collectors.toMap(InviteCode::getAppointmentId, c -> c, (a, b) -> a));
+
+        return rows.stream()
+                .map(a -> new AppointmentVO(
+                        a.getId(),
+                        a.getCandidateName(),
+                        a.getCandidatePhone(),
+                        a.getVoiceConfigId(),
+                        configNames.getOrDefault(a.getVoiceConfigId(), "配置已删除"),
+                        a.getResumeId(),
+                        a.getResumeId() == null ? null : resumeNames.getOrDefault(a.getResumeId(), "简历已删除"),
+                        codeByAppointment.containsKey(a.getId()) ? codeByAppointment.get(a.getId()).getId() : null,
+                        codeByAppointment.containsKey(a.getId())
+                                ? InviteCodeGenerator.format(codeByAppointment.get(a.getId()).getCode()) : null,
+                        a.getInterviewTime(),
+                        a.getStatus(),
+                        a.getRemark(),
+                        a.getCreateTime()))
+                .toList();
+    }
+
+    public Long create(AppointmentCreateDTO dto) {
+        VoiceInterviewConfig config = configMapper.selectById(dto.getVoiceConfigId());
+        if (config == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "面试配置不存在：" + dto.getVoiceConfigId());
+        }
+        if (dto.getResumeId() != null && resumeMapper.selectById(dto.getResumeId()) == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "简历不存在：" + dto.getResumeId());
+        }
+
+        Appointment appointment = Appointment.builder()
+                .candidateName(dto.getCandidateName().trim())
+                .candidatePhone(dto.getCandidatePhone().trim())
+                .voiceConfigId(config.getId())
+                .resumeId(dto.getResumeId())
+                .interviewTime(dto.getInterviewTime())
+                .status(Appointment.STATUS_PENDING)
+                .remark(dto.getRemark())
+                .createBy(SecurityUtil.getCurrentUserId())
+                .build();
+        appointmentMapper.insert(appointment);
+        log.info("新建约面：id={}, 候选人={}, 配置={}",
+                appointment.getId(), appointment.getCandidateName(), config.getConfigName());
+        return appointment.getId();
+    }
+
+    /**
+     * 发送邀请码：一码一人，把码占用给这条约面（写 invite_code.appointment_id + used_at）。
+     * 配置不用动 —— 它在约面上已经定了，码不再携带考试参数。
+     */
+    public void sendInvite(Long id, AppointmentSendInviteDTO dto) {
+        Appointment appointment = appointmentMapper.selectById(id);
+        if (appointment == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "约面不存在：" + id);
+        }
+        if (Appointment.STATUS_CANCELLED.equals(appointment.getStatus())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "已取消的约面不能再发邀请码");
+        }
+        if (Appointment.STATUS_COMPLETED.equals(appointment.getStatus())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "已完成的约面不能再发邀请码");
+        }
+
+        InviteCode code = inviteCodeService.requireUsable(dto.getInviteCodeId());
+        inviteCodeService.occupy(code.getId(), id);
+
+        Appointment update = new Appointment();
+        update.setId(id);
+        update.setStatus(Appointment.STATUS_CONFIRMED);
+        appointmentMapper.updateById(update);
+        log.info("约面 {} 发送邀请码 {}", id, InviteCodeGenerator.format(code.getCode()));
+    }
+
+    public void cancel(Long id) {
+        Appointment appointment = appointmentMapper.selectById(id);
+        if (appointment == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "约面不存在：" + id);
+        }
+        if (Appointment.STATUS_COMPLETED.equals(appointment.getStatus())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "已完成的约面不能取消");
+        }
+        Appointment update = new Appointment();
+        update.setId(id);
+        update.setStatus(Appointment.STATUS_CANCELLED);
+        appointmentMapper.updateById(update);
+        log.info("取消约面：id={}, 候选人={}", id, appointment.getCandidateName());
+    }
+
+    /** 删约面时把码释放回可用池，否则这个码就永远占着没人能用 */
+    public void delete(Long id) {
+        if (appointmentMapper.selectById(id) == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "约面不存在：" + id);
+        }
+        inviteCodeService.releaseByAppointment(id);
+        appointmentMapper.deleteById(id);
+        log.info("删除约面并释放邀请码：id={}", id);
+    }
+}

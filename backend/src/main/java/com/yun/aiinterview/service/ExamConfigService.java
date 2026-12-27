@@ -1,12 +1,12 @@
 package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.yun.aiinterview.entity.InviteCode;
+import com.yun.aiinterview.entity.Appointment;
 import com.yun.aiinterview.entity.ModelConfig;
 import com.yun.aiinterview.entity.VoiceInterviewConfig;
 import com.yun.aiinterview.handler.BusinessException;
+import com.yun.aiinterview.mapper.AppointmentMapper;
 import com.yun.aiinterview.mapper.ModelConfigMapper;
-import com.yun.aiinterview.mapper.InviteCodeMapper;
 import com.yun.aiinterview.mapper.VoiceInterviewConfigMapper;
 import com.yun.aiinterview.pojo.dto.ExamConfigCreateDTO;
 import com.yun.aiinterview.pojo.enums.InterviewDirection;
@@ -38,7 +38,7 @@ public class ExamConfigService {
 
     private final VoiceInterviewConfigMapper configMapper;
     private final ModelConfigMapper modelConfigMapper;
-    private final InviteCodeMapper inviteCodeMapper;
+    private final AppointmentMapper appointmentMapper;
 
     public List<ExamConfigVO> list() {
         List<VoiceInterviewConfig> configs = configMapper.selectList(
@@ -112,11 +112,12 @@ public class ExamConfigService {
         if (config == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "配置不存在：" + id);
         }
-        Long refs = inviteCodeMapper.selectCount(
-                new LambdaQueryWrapper<InviteCode>().eq(InviteCode::getVoiceConfigId, id));
-        long refCount = refs == null ? 0 : refs;
-        if (refCount > 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "该配置已被 " + refCount + " 个邀请码使用，不能删除");
+        // 配置只被约面引用（邀请码不再带配置），有面试计划在用就不能删
+        Long appointmentRefs = appointmentMapper.selectCount(
+                new LambdaQueryWrapper<Appointment>().eq(Appointment::getVoiceConfigId, id));
+        long appointmentCount = appointmentRefs == null ? 0 : appointmentRefs;
+        if (appointmentCount > 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "该配置已被 " + appointmentCount + " 条约面使用，不能删除");
         }
         configMapper.deleteById(id);
         log.info("删除语音面试配置：id={}, name={}", id, config.getConfigName());

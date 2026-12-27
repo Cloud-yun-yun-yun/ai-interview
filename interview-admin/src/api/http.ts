@@ -54,5 +54,10 @@ export const http = {
       method: 'POST',
       body: body instanceof FormData ? body : JSON.stringify(body ?? {}),
     }),
+  put: <T>(url: string, body?: unknown) =>
+    request<T>(url, {
+      method: 'PUT',
+      body: body instanceof FormData ? body : JSON.stringify(body ?? {}),
+    }),
   delete: <T>(url: string) => request<T>(url, { method: 'DELETE' }),
 }

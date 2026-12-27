@@ -11,8 +11,10 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * 邀请码：一个码绑定一个语音面试配置，不绑定人，可多人使用。
- * 是否可用 = status 为 ACTIVE 且未过期且未超次数，三个条件在兑换时一次判定。
+ * 邀请码：一码一人。
+ * 码自身只有两个属性 —— enabled（是否禁用）、expire_at（有效期）；
+ * 「分配给谁」由 appointment_id + used_at 表示，非空即已被占用，不能再发给别人。
+ * 考试参数（配置/简历）不在这里，全在约面上：一次面试一套参数，保证唯一。
  */
 @Data
 @TableName("invite_code")
@@ -20,11 +22,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InviteCode {
-
-    /** 可用 */
-    public static final String STATUS_ACTIVE = "ACTIVE";
-    /** 手动停用 */
-    public static final String STATUS_DISABLED = "DISABLED";
 
     /** 邀请码默认长度（Crockford Base32，去掉易混字符） */
     public static final int CODE_LENGTH = 10;
@@ -35,25 +32,22 @@ public class InviteCode {
     /** 邀请码原文：大写、不含分隔符，展示时每 4 位插入 - */
     private String code;
 
-    /** 绑定的语音面试配置 id */
-    private Long voiceConfigId;
+    /** 被哪条约面占用；非空 = 已分配给人 */
+    private Long appointmentId;
 
-    /** ACTIVE / DISABLED */
-    private String status;
-
-    /** 最大使用次数，为空表示不限 */
-    private Integer maxUses;
-
-    /** 已使用次数 */
-    private Integer usedCount;
+    /** 分配给人的时间（发码时写入），释放后清空 */
+    private LocalDateTime usedAt;
 
     /** 有效期截止时间，为空表示长期有效 */
     private LocalDateTime expireAt;
 
-    /** 最近一次使用时间（审计用） */
+    /** 是否启用：false = 手动禁用，优先级高于过期与占用 */
+    private Boolean enabled;
+
+    /** 最近一次兑换时间（审计用） */
     private LocalDateTime lastUsedAt;
 
-    /** 最近一次使用的手机号（审计用，不做绑定） */
+    /** 最近一次兑换的手机号（审计用，不做绑定） */
     private String lastUsedPhone;
 
     private String remark;

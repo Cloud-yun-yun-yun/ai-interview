@@ -1,22 +1,20 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import FilterCard from '@/components/admin/FilterCard.vue'
 import TableCard from '@/components/admin/TableCard.vue'
 import {
   createInviteCode,
-  listExamConfigs,
   listInviteCodes,
-  type ExamConfigItem,
+  setInviteCodeEnabled,
   type InviteCodeItem,
 } from '@/api/admin'
 
-type DisplayStatus = '可用' | '已过期' | '已停用'
+type DisplayStatus = '可用' | '已分配' | '已过期' | '已禁用'
 
 const loading = ref(false)
 const rows = ref<InviteCodeItem[]>([])
-const configs = ref<ExamConfigItem[]>([])
 
 /** draft 存输入框，query 存「点查询后生效」的条件，避免输入即筛 */
 const draft = reactive({ keyword: '', status: '' as '' | DisplayStatus })
@@ -26,17 +24,10 @@ const pageSize = ref(10)
 
 const dialogVisible = ref(false)
 const submitting = ref(false)
-const formRef = ref<FormInstance>()
 const form = reactive({
-  voiceConfigId: null as number | null,
-  maxUses: null as number | null,
   expireAt: '' as string,
   remark: '',
 })
-
-const rules: FormRules<typeof form> = {
-  voiceConfigId: [{ required: true, message: '请选择面试配置', trigger: 'change' }],
-}
 
 onMounted(() => {
   void loadAll()
@@ -45,9 +36,7 @@ onMounted(() => {
 async function loadAll() {
   loading.value = true
   try {
-    const [codes, configList] = await Promise.all([listInviteCodes(), listExamConfigs()])
-    rows.value = codes
-    configs.value = configList
+    rows.value = await listInviteCodes()
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '加载失败')
   } finally {
@@ -55,18 +44,24 @@ async function loadAll() {
   }
 }
 
+/**
+ * 码没有 status 列，状态全部现算，优先级：
+ * 已禁用（人工开关）> 已过期（自身有效期）> 已分配（被某条约面占用）> 可用
+ */
 function displayStatus(row: InviteCodeItem): DisplayStatus {
-  if (row.status === 'DISABLED') return '已停用'
+  if (!row.enabled) return '已禁用'
   if (row.expireAt && new Date(row.expireAt).getTime() < Date.now()) return '已过期'
+  if (row.appointmentId != null) return '已分配'
   return '可用'
 }
 
 const filtered = computed(() =>
   rows.value.filter((row) => {
     const kw = query.keyword.trim().toUpperCase()
-    const matchKw = !kw
-      || row.code.toUpperCase().includes(kw)
-      || row.voiceConfigName.toUpperCase().includes(kw)
+    const matchKw =
+      !kw ||
+      row.code.toUpperCase().includes(kw) ||
+      (row.candidateName ?? '').toUpperCase().includes(kw)
     const matchStatus = !query.status || displayStatus(row) === query.status
     return matchKw && matchStatus
   }),
@@ -92,23 +87,15 @@ function onReset() {
 }
 
 function openDialog() {
-  form.voiceConfigId = configs.value[0]?.id ?? null
-  form.maxUses = null
   form.expireAt = ''
   form.remark = ''
   dialogVisible.value = true
 }
 
 async function submit() {
-  if (!formRef.value) return
-  const valid = await formRef.value.validate().catch(() => false)
-  if (!valid || !form.voiceConfigId) return
-
   submitting.value = true
   try {
     const created = await createInviteCode({
-      voiceConfigId: form.voiceConfigId,
-      maxUses: form.maxUses || null,
       expireAt: form.expireAt || null,
       remark: form.remark.trim(),
     })
@@ -122,6 +109,27 @@ async function submit() {
   }
 }
 
+async function toggleEnabled(row: InviteCodeItem) {
+  const next = !row.enabled
+  const action = next ? '启用' : '禁用'
+  try {
+    await ElMessageBox.confirm(
+      `确定${action}邀请码「${row.code}」吗？${next ? '启用后可以发给候选人。' : '禁用后该码立刻发不出去，有效期与分配记录会保留。'}`,
+      `${action}确认`,
+      { type: 'warning', confirmButtonText: action, cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await setInviteCodeEnabled(row.id, next)
+    ElMessage.success(`已${action}`)
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : `${action}失败`)
+  }
+}
+
 async function copyCode(code: string) {
   try {
     await navigator.clipboard.writeText(code)
@@ -131,12 +139,9 @@ async function copyCode(code: string) {
   }
 }
 
-function usageText(row: InviteCodeItem) {
-  return row.maxUses == null ? `${row.usedCount} / 不限` : `${row.usedCount} / ${row.maxUses}`
-}
-
-function statusTagType(status: DisplayStatus): 'success' | 'danger' | 'info' {
+function statusTagType(status: DisplayStatus): 'success' | 'danger' | 'warning' | 'info' {
   if (status === '可用') return 'success'
+  if (status === '已分配') return 'warning'
   if (status === '已过期') return 'danger'
   return 'info'
 }
@@ -151,10 +156,10 @@ function formatTime(value?: string | null) {
 <template>
   <div class="page">
     <FilterCard @search="onSearch" @reset="onReset">
-      <el-form-item label="邀请码/配置">
+      <el-form-item label="邀请码/候选人">
         <el-input
           v-model="draft.keyword"
-          placeholder="邀请码或面试配置名称"
+          placeholder="邀请码或被分配的候选人"
           clearable
           style="width: 240px"
           @keyup.enter="onSearch"
@@ -163,15 +168,16 @@ function formatTime(value?: string | null) {
       <el-form-item label="状态">
         <el-select v-model="draft.status" placeholder="全部" clearable style="width: 130px">
           <el-option label="可用" value="可用" />
+          <el-option label="已分配" value="已分配" />
           <el-option label="已过期" value="已过期" />
-          <el-option label="已停用" value="已停用" />
+          <el-option label="已禁用" value="已禁用" />
         </el-select>
       </el-form-item>
     </FilterCard>
 
     <TableCard
       title="邀请码列表"
-      tip="候选人凭邀请码进入 AI 模拟面试，一个码绑定一个面试配置，可多人使用。"
+      tip="一码一人：码只带自己的有效期，发给某条约面后即被占用；考什么（配置、简历）都在约面上。"
       :rows="pageRows"
       :total="filtered.length"
       v-model:page="page"
@@ -191,15 +197,16 @@ function formatTime(value?: string | null) {
           <span class="code-text">{{ row.code }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="voiceConfigName" label="绑定配置" min-width="200" show-overflow-tooltip />
-      <el-table-column label="使用次数" width="110">
-        <template #default="{ row }">{{ usageText(row) }}</template>
-      </el-table-column>
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="statusTagType(displayStatus(row))" size="small" effect="light">
             {{ displayStatus(row) }}
           </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="分配给" min-width="130" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span :class="{ muted: !row.candidateName }">{{ row.candidateName || '未分配' }}</span>
         </template>
       </el-table-column>
       <el-table-column label="有效期至" width="170">
@@ -208,9 +215,16 @@ function formatTime(value?: string | null) {
       <el-table-column label="创建时间" width="170">
         <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="90" fixed="right">
+      <el-table-column label="操作" width="140" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="copyCode(row.code)">复制</el-button>
+          <el-button
+            link
+            :type="row.enabled ? 'danger' : 'success'"
+            @click="toggleEnabled(row)"
+          >
+            {{ row.enabled ? '禁用' : '启用' }}
+          </el-button>
         </template>
       </el-table-column>
     </TableCard>
@@ -218,36 +232,10 @@ function formatTime(value?: string | null) {
     <el-dialog
       v-model="dialogVisible"
       title="生成邀请码"
-      width="480px"
+      width="460px"
       :close-on-click-modal="false"
     >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
-        <el-form-item label="面试配置" prop="voiceConfigId">
-          <el-select v-model="form.voiceConfigId" placeholder="请选择" style="width: 100%">
-            <el-option
-              v-for="c in configs"
-              :key="c.id"
-              :label="c.configName"
-              :value="c.id"
-            />
-          </el-select>
-          <div v-if="!configs.length" class="form-tip">
-            还没有面试配置，先去「AI 考试配置」创建一条
-          </div>
-        </el-form-item>
-
-        <el-form-item label="最大使用次数">
-          <el-input-number
-            v-model="form.maxUses"
-            :min="1"
-            :max="9999"
-            :controls="false"
-            placeholder="留空表示不限"
-            style="width: 160px"
-          />
-          <span class="form-tip inline">留空表示不限次数</span>
-        </el-form-item>
-
+      <el-form :model="form" label-width="88px">
         <el-form-item label="有效期至">
           <el-date-picker
             v-model="form.expireAt"
@@ -270,6 +258,10 @@ function formatTime(value?: string | null) {
         </el-form-item>
       </el-form>
 
+      <div class="form-tip">
+        码不绑人、不绑配置：发给候选人时在「预约面试」里占用，占用后不再可用。
+      </div>
+
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="submit">生成</el-button>
@@ -285,13 +277,17 @@ function formatTime(value?: string | null) {
   color: var(--admin-heading);
 }
 
-.form-tip {
-  margin-top: 6px;
-  font-size: 12px;
-  color: #8a8272;
+.muted {
+  color: #a8a294;
 }
 
-.form-tip.inline {
-  margin: 0 0 0 10px;
+.form-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8a8272;
+  background: #f7f3e9;
+  border-radius: 6px;
+  padding: 8px 10px;
 }
 </style>

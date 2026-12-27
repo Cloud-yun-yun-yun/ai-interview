@@ -9,8 +9,6 @@ import {
   deleteExamConfig,
   listExamConfigs,
   listModelConfigs,
-  uploadCandidateResume,
-  type CandidateResumeVO,
   type ExamConfigItem,
   type ModelConfigOption,
 } from '@/api/admin'
@@ -61,23 +59,8 @@ const rules: FormRules<typeof form> = {
   durationMinutes: [{ required: true, message: '请选择时长', trigger: 'change' }],
 }
 
-/** 简历上传是独立接口，状态只影响按钮文案，不阻塞表单提交 */
-const uploadState = ref<'idle' | 'uploading' | 'success' | 'error'>('idle')
-const uploaded = ref<CandidateResumeVO | null>(null)
-const fileInput = ref<HTMLInputElement>()
-
-const uploadButtonText = computed(() => {
-  if (uploadState.value === 'uploading') return '上传中…'
-  if (uploadState.value === 'success' || uploadState.value === 'error') return '重新上传'
-  return '上传简历'
-})
-
-const uploadHint = computed(() => {
-  if (uploadState.value === 'uploading') return '正在解析简历…'
-  if (uploadState.value === 'success') return `已上传：${uploaded.value?.name ?? ''}`
-  if (uploadState.value === 'error') return '上传失败，可重试'
-  return '可选，不上传也能创建配置'
-})
+/** 配置是可复用的公共资产（邀请码多人共用），不放候选人简历这类私有数据；
+ *  简历按人在「约面」里绑定，见 appointment.resume_id。 */
 
 onMounted(() => {
   void loadAll()
@@ -132,31 +115,7 @@ function openDialog() {
   form.durationMinutes = 30
   form.modelConfigId = 0
   form.remark = ''
-  uploaded.value = null
-  uploadState.value = 'idle'
   dialogVisible.value = true
-}
-
-function pickFile() {
-  fileInput.value?.click()
-}
-
-async function onFileChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  uploadState.value = 'uploading'
-  try {
-    uploaded.value = await uploadCandidateResume(file)
-    uploadState.value = 'success'
-    ElMessage.success('简历上传成功')
-  } catch (e) {
-    uploadState.value = 'error'
-    ElMessage.error(e instanceof Error ? e.message : '上传失败')
-  } finally {
-    input.value = ''
-  }
 }
 
 async function submit() {
@@ -230,7 +189,7 @@ async function handleDelete(row: ExamConfigItem) {
 
     <TableCard
       title="面试配置"
-      tip="一套配置 = 面试方向 + 音色 + 时长 + 模型；邀请码绑定配置后，候选人按配置创建考试会话。"
+      tip="一套配置 = 面试方向 + 音色 + 时长 + 模型，属于可复用的公共资产；候选人简历按人在「约面」里绑定。"
       :rows="pageRows"
       :total="filtered.length"
       v-model:page="page"
@@ -294,20 +253,6 @@ async function handleDelete(row: ExamConfigItem) {
           </el-select>
         </el-form-item>
 
-        <el-form-item label="候选人简历">
-          <input
-            ref="fileInput"
-            type="file"
-            class="hidden-file"
-            accept=".pdf,.doc,.docx,.md,.markdown,.txt,.html,.htm"
-            @change="onFileChange"
-          />
-          <el-button size="small" :loading="uploadState === 'uploading'" @click="pickFile">
-            {{ uploadButtonText }}
-          </el-button>
-          <span class="upload-hint" :class="`is-${uploadState}`">{{ uploadHint }}</span>
-        </el-form-item>
-
         <el-form-item label="备注">
           <el-input
             v-model="form.remark"
@@ -329,21 +274,5 @@ async function handleDelete(row: ExamConfigItem) {
 </template>
 
 <style scoped>
-.hidden-file {
-  display: none;
-}
-
-.upload-hint {
-  margin-left: 10px;
-  font-size: 12px;
-  color: #8a8272;
-}
-
-.upload-hint.is-success {
-  color: #2f7d5b;
-}
-
-.upload-hint.is-error {
-  color: #b4483c;
-}
+/* 配置里不再有候选人简历：简历属于个人数据，放在约面（appointment.resume_id）上 */
 </style>
