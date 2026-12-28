@@ -1,5 +1,6 @@
 ﻿<script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import FilterCard from '@/components/admin/FilterCard.vue'
@@ -10,11 +11,13 @@ import {
   listAppointments,
   listExamConfigs,
   listInviteCodes,
+  listModelConfigs,
   updateAppointment,
   uploadCandidateResume,
   type AppointmentItem,
   type ExamConfigItem,
   type InviteCodeItem,
+  type ModelConfigOption,
 } from '@/api/admin'
 
 type Status = AppointmentItem['status']
@@ -30,6 +33,26 @@ const loading = ref(false)
 const rows = ref<AppointmentItem[]>([])
 const configs = ref<ExamConfigItem[]>([])
 const codes = ref<InviteCodeItem[]>([])
+const models = ref<ModelConfigOption[]>([])
+const router = useRouter()
+
+/**
+ * 约面前置条件：全局模型必须已配置好（存在启用的默认模型），否则面试跑不起来，禁止约面。
+ * 后端 AppointmentService 也会做同样校验兜底，这里提前拦截并给出去配置的入口。
+ */
+const modelReady = computed(() => models.value.some((m) => m.isDefault))
+const modelTip = computed(() => {
+  if (modelReady.value) return ''
+  return models.value.length
+    ? '尚未设置默认全局模型：请先到「API Key 配置」将已启用的模型设为默认，否则不能新建约面。'
+    : '全局模型尚未配置：请先到「API Key 配置」完成阿里云百炼模型配置，否则不能新建约面。'
+})
+
+function blockIfModelNotReady() {
+  if (modelReady.value) return false
+  ElMessage.warning('全局模型尚未配置，请先前往「API Key 配置」完成配置后再约面')
+  return true
+}
 
 /** draft 为输入框值，query 为点「查询」后生效的值 */
 const draft = reactive({ keyword: '', status: '' as '' | Status })
@@ -110,14 +133,16 @@ onMounted(() => {
 async function loadAll() {
   loading.value = true
   try {
-    const [appointments, configList, codeList] = await Promise.all([
+    const [appointments, configList, codeList, modelList] = await Promise.all([
       listAppointments(),
       listExamConfigs(),
       listInviteCodes(),
+      listModelConfigs().catch(() => [] as ModelConfigOption[]),
     ])
     rows.value = appointments
     configs.value = configList
     codes.value = codeList
+    models.value = modelList
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '加载失败')
   } finally {
@@ -193,6 +218,7 @@ function resetForm() {
 }
 
 function openCreate() {
+  if (blockIfModelNotReady()) return
   editingId.value = null
   resetForm()
   dialogVisible.value = true
@@ -200,6 +226,7 @@ function openCreate() {
 
 /** 编辑：时间、姓名、配置、简历、备注都能改，顺手发码 */
 function openEdit(row: AppointmentItem) {
+  if (blockIfModelNotReady()) return
   editingId.value = row.id
   form.candidateName = row.candidateName
   form.candidatePhone = row.candidatePhone
@@ -245,6 +272,7 @@ function clearResume() {
 
 async function submit() {
   if (!formRef.value) return
+  if (blockIfModelNotReady()) return
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid || !form.voiceConfigId) return
 
@@ -357,6 +385,12 @@ function formatTime(value?: string | null) {
       </el-form-item>
     </FilterCard>
 
+    <!-- 全局模型未配置：提示并给出去配置的入口，新建 / 编辑约面按钮同时置灰 -->
+    <div v-if="!modelReady" class="model-alert">
+      <el-alert type="warning" :closable="false" show-icon :title="modelTip" />
+      <el-button type="primary" link @click="router.push('/ai/api-key')">前往 API Key 配置</el-button>
+    </div>
+
     <TableCard
       title="约面列表"
       tip="一条约面 = 一个人一次面试；点「编辑」能改时间和简历，也能顺手把邀请码发给这个人。"
@@ -368,6 +402,7 @@ function formatTime(value?: string | null) {
       fill
       action-text="新建约面"
       :action-icon="Plus"
+      :action-disabled="!modelReady"
       empty-text="还没有约面，点右上角「新建约面」创建第一条"
       @action="openCreate"
     >
@@ -532,6 +567,18 @@ function formatTime(value?: string | null) {
 .appointment-page {
   height: 100%;
   min-height: 0;
+}
+
+.model-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.model-alert :deep(.el-alert) {
+  flex: 1;
+  min-width: 0;
 }
 
 .code-text {

@@ -45,6 +45,11 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       # 大模型 API Key（从 .env / 宿主机环境变量注入，向量化 / 嵌入模型需要）
       ALIYUN_APIKEY: ${ALIYUN_APIKEY}
+      # MinIO 录像存储：密钥从宿主机环境变量透传（未设置时为空，后端启动不报错，上传时再校验）
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-http://host.docker.internal:9000}
+      MINIO_ACCESSKEY: ${MINIO_ACCESSKEY:-}
+      MINIO_SECRETKEY: ${MINIO_SECRETKEY:-}
+      MINIO_BUCKET: ${MINIO_BUCKET:-ai-interview}
     ports:
       # 宿主机 8080 -> 容器 8080（Tomcat 同时提供前端页面与 /api 接口）
       - "8080:8080"

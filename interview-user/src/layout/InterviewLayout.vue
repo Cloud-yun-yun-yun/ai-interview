@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Expand, Fold, House } from '@element-plus/icons-vue'
 import Sidebar from "../components/Sidebar.vue";
+import { examLock } from '@/utils/examLock'
 
 const router = useRouter()
 const collapsed = ref(true)
@@ -42,7 +43,7 @@ const toggleFullscreen = () => {
       <el-tooltip content="回到工作台" placement="right">
         <button
             class="home-fab"
-            :class="{ collapsed }"
+            :class="{ collapsed, locked: examLock.locked }"
             @click="router.push('/backend/dashboard')"
         >
           <el-icon><House /></el-icon>
@@ -172,6 +173,15 @@ const toggleFullscreen = () => {
 .home-fab.collapsed {
   left: 0;
   transform: translateX(0);
+}
+
+/* 企业面试进行中：回到工作台按钮置灰（点击由路由守卫拦截并提示） */
+.home-fab.locked {
+  color: #c0c4cc;
+  cursor: not-allowed;
+}
+.home-fab.locked:hover {
+  background-color: #fff;
 }
 
 /* 5. 右侧大容器 */

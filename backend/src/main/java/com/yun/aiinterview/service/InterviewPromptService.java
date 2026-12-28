@@ -2,8 +2,10 @@ package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.yun.aiinterview.utils.SecurityUtil;
+import com.yun.aiinterview.entity.CandidateResume;
 import com.yun.aiinterview.entity.Resume;
 import com.yun.aiinterview.handler.BusinessException;
+import com.yun.aiinterview.mapper.CandidateResumeMapper;
 import com.yun.aiinterview.mapper.ResumeMapper;
 import com.yun.aiinterview.pojo.dto.InterviewPromptDTO;
 import com.yun.aiinterview.pojo.enums.InterviewDirection;
@@ -38,15 +40,18 @@ public class InterviewPromptService {
     /** 参考资料目录：按方向存放，backend / frontend / fullstack，缺失的方向跳过 */
     private static final String KNOWLEDGE_LOCATION = "classpath:knowledge/";
     private final ResumeMapper resumeMapper;
+    private final CandidateResumeMapper candidateResumeMapper;
     private final ResourceLoader resourceLoader;
     private final InterviewMemoryService interviewMemoryService;
 
     /** 懒缓存：只有第一次用到某个提示词时才从 resource 读取，之后命中内存。Optional.empty 代表读取失败不重复尝试 */
     private final Map<String, Optional<String>> promptCache = new ConcurrentHashMap<>();
 
-    public InterviewPromptService(ResumeMapper resumeMapper, ResourceLoader resourceLoader,
+    public InterviewPromptService(ResumeMapper resumeMapper, CandidateResumeMapper candidateResumeMapper,
+                                  ResourceLoader resourceLoader,
                                   InterviewMemoryService interviewMemoryService) {
         this.resumeMapper = resumeMapper;
+        this.candidateResumeMapper = candidateResumeMapper;
         this.resourceLoader = resourceLoader;
         this.interviewMemoryService = interviewMemoryService;
     }
@@ -97,7 +102,49 @@ public class InterviewPromptService {
      */
     public InterviewPromptVO buildInstructions(InterviewPromptDTO dto) {
         InterviewDirection direction = InterviewDirection.fromId(dto.getDirectionId());
+        StringBuilder sb = basePrompt(direction, dto.getJdText());
 
+        String resumeName = "";
+        Long resumeId = dto.getResumeId();
+        if (resumeId != null) {
+            Long userId = SecurityUtil.getCurrentUserId();
+            Resume resume = resumeMapper.selectOne(
+                    new LambdaQueryWrapper<Resume>()
+                            .eq(Resume::getId, resumeId)
+                            .eq(Resume::getUserId, userId));
+            if (resume == null) {
+                throw new BusinessException(HttpStatus.NOT_FOUND, "简历不存在或无权访问：" + resumeId);
+            }
+            resumeName = resume.getName() == null ? "" : resume.getName();
+            appendResume(sb, resume.getContent());
+        }
+
+        appendMemory(sb, direction);
+        return new InterviewPromptVO(sb.toString(), direction.getLabel(), resumeName);
+    }
+
+    /**
+     * 企业正式面试的提示词编排：
+     * 方向大纲 / 参考资料 / 自定义 JD 与自助面试一致，简历改从管理端上传的「候选人简历」读取；
+     * 不注入个人历史记忆 —— 每场正式考试独立出题，不参考同一账号的其他场次。
+     */
+    public InterviewPromptVO buildEnterpriseInstructions(String directionId, String jdText, Long candidateResumeId) {
+        InterviewDirection direction = InterviewDirection.fromId(directionId);
+        StringBuilder sb = basePrompt(direction, jdText);
+
+        String resumeName = "";
+        if (candidateResumeId != null) {
+            CandidateResume resume = candidateResumeMapper.selectById(candidateResumeId);
+            if (resume != null) {
+                resumeName = resume.getName() == null ? "" : resume.getName();
+                appendResume(sb, resume.getContent());
+            }
+        }
+        return new InterviewPromptVO(sb.toString(), direction.getLabel(), resumeName);
+    }
+
+    /** 公共骨架：通用规则 + 方向考察规则 + 方向参考资料 + 自定义 JD */
+    private StringBuilder basePrompt(InterviewDirection direction, String jdTextRaw) {
         StringBuilder sb = new StringBuilder();
         sb.append(prompt("common")).append("\n\n");
 
@@ -114,31 +161,23 @@ public class InterviewPromptService {
         }
 
         // 自定义 JD：把候选人粘贴的岗位描述追加到提示词，作为本场提问依据
-        String jdText = dto.getJdText() == null ? "" : dto.getJdText().trim();
+        String jdText = jdTextRaw == null ? "" : jdTextRaw.trim();
         if (direction == InterviewDirection.CUSTOM && !jdText.isEmpty()) {
             sb.append("\n\n【目标岗位 JD】\n").append(jdText);
         }
+        return sb;
+    }
 
-        String resumeName = "";
-        Long resumeId = dto.getResumeId();
-        if (resumeId != null) {
-            Long userId = SecurityUtil.getCurrentUserId();
-            Resume resume = resumeMapper.selectOne(
-                    new LambdaQueryWrapper<Resume>()
-                            .eq(Resume::getId, resumeId)
-                            .eq(Resume::getUserId, userId));
-            if (resume == null) {
-                throw new BusinessException(HttpStatus.NOT_FOUND, "简历不存在或无权访问：" + resumeId);
-            }
-            resumeName = resume.getName() == null ? "" : resume.getName();
-            String content = resume.getContent();
-            if (content != null && !content.isBlank()) {
-                sb.append("\n\n【候选人简历（仅供你参考，切勿朗读或复述）】\n")
-                  .append(content.trim());
-            }
+    /** 追加候选人简历正文（没有正文就什么都不加，避免模型凭空提「简历」） */
+    private void appendResume(StringBuilder sb, String content) {
+        if (content != null && !content.isBlank()) {
+            sb.append("\n\n【候选人简历（仅供你参考，切勿朗读或复述）】\n")
+              .append(content.trim());
         }
+    }
 
-        // 历史面试记忆：查当前用户同方向下 AI 问过的完整问题，拼进提示词，避免重复提问、引导渐进深入。
+    /** 自助面试的历史记忆：查当前用户同方向下 AI 问过的完整问题，拼进提示词，避免重复提问 */
+    private void appendMemory(StringBuilder sb, InterviewDirection direction) {
         // 读取失败不应影响面试正常开始，故整体 try-catch 兜底。
         try {
             List<String> history = interviewMemoryService.findRecent(direction.getId());
@@ -154,7 +193,5 @@ public class InterviewPromptService {
         } catch (Exception e) {
             log.warn("拼接历史面试记忆失败，本次面试将不带记忆：{}", e.getMessage());
         }
-
-        return new InterviewPromptVO(sb.toString(), direction.getLabel(), resumeName);
     }
 }

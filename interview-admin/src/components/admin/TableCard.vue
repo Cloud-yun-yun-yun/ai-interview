@@ -18,10 +18,12 @@ withDefaults(
     /** 右上主操作按钮文案，不传则不显示 */
     actionText?: string
     actionIcon?: Component
+    /** 主操作按钮禁用（如前置条件未满足：全局模型未配置时禁止约面） */
+    actionDisabled?: boolean
     emptyText?: string
     fill?: boolean
   }>(),
-  { loading: false, tip: '', actionText: '', emptyText: '暂无数据', fill: false },
+  { loading: false, tip: '', actionText: '', actionDisabled: false, emptyText: '暂无数据', fill: false },
 )
 
 const emit = defineEmits<{
@@ -41,6 +43,7 @@ const emit = defineEmits<{
           v-if="actionText"
           type="primary"
           :icon="actionIcon"
+          :disabled="actionDisabled"
           @click="emit('action')"
         >
           {{ actionText }}

@@ -5,11 +5,13 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.yun.aiinterview.entity.Appointment;
 import com.yun.aiinterview.entity.CandidateResume;
 import com.yun.aiinterview.entity.InviteCode;
+import com.yun.aiinterview.entity.ModelConfig;
 import com.yun.aiinterview.entity.VoiceInterviewConfig;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.AppointmentMapper;
 import com.yun.aiinterview.mapper.CandidateResumeMapper;
 import com.yun.aiinterview.mapper.InviteCodeMapper;
+import com.yun.aiinterview.mapper.ModelConfigMapper;
 import com.yun.aiinterview.mapper.VoiceInterviewConfigMapper;
 import com.yun.aiinterview.pojo.dto.AppointmentCreateDTO;
 import com.yun.aiinterview.pojo.dto.AppointmentSendInviteDTO;
@@ -44,6 +46,7 @@ public class AppointmentService {
     private final CandidateResumeMapper resumeMapper;
     private final InviteCodeMapper inviteCodeMapper;
     private final InviteCodeService inviteCodeService;
+    private final ModelConfigMapper modelConfigMapper;
 
     public List<AppointmentVO> list() {
         List<Appointment> rows = appointmentMapper.selectList(
@@ -100,6 +103,7 @@ public class AppointmentService {
         if (dto.getResumeId() != null && resumeMapper.selectById(dto.getResumeId()) == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "简历不存在：" + dto.getResumeId());
         }
+        requireModelReady(config);
         requireNotPast(dto.getInterviewTime());
 
         Appointment appointment = Appointment.builder()
@@ -160,6 +164,7 @@ public class AppointmentService {
         if (dto.getResumeId() != null && resumeMapper.selectById(dto.getResumeId()) == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "简历不存在：" + dto.getResumeId());
         }
+        requireModelReady(config);
         requireNotPast(dto.getInterviewTime());
 
         // updateById 会忽略 null，清简历 / 清时间必须走 wrapper 显式 set
@@ -199,6 +204,30 @@ public class AppointmentService {
         inviteCodeService.releaseByAppointment(id);
         appointmentMapper.deleteById(id);
         log.info("删除约面并释放邀请码：id={}", id);
+    }
+
+    /**
+     * 约面前置校验：全局模型必须已经配置好，否则这场面试根本跑不起来，不允许约。
+     * - 配置绑定了具体模型：该模型必须存在且启用；
+     * - 配置用默认模型（modelConfigId 为空）：必须存在启用的默认全局模型。
+     */
+    private void requireModelReady(VoiceInterviewConfig config) {
+        if (config.getModelConfigId() != null) {
+            ModelConfig bound = modelConfigMapper.selectById(config.getModelConfigId());
+            if (bound == null || !ModelConfig.STATUS_ACTIVE.equals(bound.getStatus())) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST,
+                        "该面试配置绑定的全局模型未配置或已停用，请先前往「API Key 配置」完成模型配置后再约面");
+            }
+            return;
+        }
+        Long ready = modelConfigMapper.selectCount(new LambdaQueryWrapper<ModelConfig>()
+                .eq(ModelConfig::getProvider, ModelConfig.PROVIDER_ALIYUN)
+                .eq(ModelConfig::getStatus, ModelConfig.STATUS_ACTIVE)
+                .eq(ModelConfig::getIsDefault, true));
+        if (ready == null || ready == 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "全局模型尚未配置，请先前往「API Key 配置」完成阿里云百炼模型配置后再约面");
+        }
     }
 
     /** 约面时间只到小时粒度，比较基准也取「当前整点」，不允许约在过去 */

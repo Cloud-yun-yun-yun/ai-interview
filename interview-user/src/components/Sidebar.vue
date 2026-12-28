@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
-  DataBoard, List, Reading, ChatDotRound, Microphone, Document,
+  DataBoard, List, Reading, ChatDotRound, Microphone, Document, Briefcase,
   FullScreen, Moon, Sunny
 } from "@element-plus/icons-vue";
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { isDark, toggleDark } from '@/utils/theme'
+import { examLock } from '@/utils/examLock'
 
 defineProps<{
   isFullscreen: boolean
@@ -14,10 +17,12 @@ const emit = defineEmits<{
   (e: 'toggle-fullscreen'): void
 }>()
 
+const route = useRoute()
 const router = useRouter()
 
 const menus = [
   { path: '/backend/dashboard', title: '工作台', icon: DataBoard },
+  { path: '/backend/enterprise/invite', title: '企业面试', icon: Briefcase },
   { path: '/backend/voice/interview/prepare', title: '语音面试', icon: Microphone },
   { path: '/backend/kbChat', title: '知识库对话', icon: ChatDotRound },
   { path: '/backend/knowledgeBase', title: '知识库管理', icon: Reading },
@@ -25,7 +30,15 @@ const menus = [
   { path: '/backend/record', title: '面试记录', icon: List }
 ]
 
+/** 子页面（确认信息 / 考试页）通过 meta.activeMenu 归到「企业面试」菜单下高亮 */
+const activeMenu = computed(() => (route.meta.activeMenu as string) || route.path)
+
 const handleMenuClick = (path: string) => {
+  // 考试中：菜单置灰，点击只提示不跳转（路由守卫还会再拦一道，兜住浏览器前进后退）
+  if (examLock.locked) {
+    ElMessage.warning('请先完成当前考试')
+    return
+  }
   router.push(path)
 }
 
@@ -44,8 +57,9 @@ const handleMenuClick = (path: string) => {
     <el-scrollbar>
       <el-menu
           class="my-menu"
+          :class="{ 'is-locked': examLock.locked }"
           active-text-color="#626aef"
-          :default-active="$route.path"
+          :default-active="activeMenu"
       >
         <el-menu-item
             v-for="item in menus"
@@ -135,6 +149,21 @@ const handleMenuClick = (path: string) => {
 
 .my-menu :deep(.el-menu-item:hover) {
   background-color: #f5f7fa;
+}
+
+/* 企业面试进行中：除当前「企业面试」外的菜单全部置灰不可用 */
+.my-menu.is-locked :deep(.el-menu-item) {
+  cursor: not-allowed;
+}
+.my-menu.is-locked :deep(.el-menu-item:not(.is-active)) {
+  color: #c0c4cc;
+}
+.my-menu.is-locked :deep(.el-menu-item:not(.is-active) .sidebar-icon) {
+  background-color: #f4f4f5;
+  color: #c0c4cc;
+}
+.my-menu.is-locked :deep(.el-menu-item:not(.is-active):hover) {
+  background-color: transparent;
 }
 
 /* 底部操作栏：全屏 + 黑夜/白天切换（从姊妹项目 .logout-wrap 样式同步） */

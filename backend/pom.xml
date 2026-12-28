@@ -115,6 +115,13 @@
             <version>3.2.2</version> <!-- 使用修复了漏洞的版本 -->
         </dependency>
 
+        <!-- MinIO 对象存储：企业面试录像上传（密钥由本机环境变量提供） -->
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio</artifactId>
+            <version>8.5.17</version>
+        </dependency>
+
     </dependencies>
 
     <build>

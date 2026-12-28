@@ -43,6 +43,25 @@ export interface ModelConfigOption {
   isDefault: boolean
 }
 
+/** 当前全局模型配置（服务端只回显脱敏 Key，绝不返回明文） */
+export interface ModelConfigCurrent {
+  id: number
+  provider: string
+  keyMask: string
+  workspaceId: string | null
+  status: 'ACTIVE' | 'DISABLED' | string
+  isDefault: boolean
+  lastUsedAt: string | null
+  updateTime: string | null
+}
+
+/** 模型连通性测试结果 */
+export interface ModelConfigTestResult {
+  ok: boolean
+  message: string
+  latencyMs: number | null
+}
+
 export interface CandidateResumeVO {
   id: number
   name: string
@@ -59,6 +78,17 @@ export const createExamConfig = (payload: ExamConfigCreatePayload) =>
 
 /** 模型配置下拉项（只返回脱敏标签） */
 export const listModelConfigs = () => http.get<ModelConfigOption[]>('/api/admin/model-config/list')
+
+/** 当前全局模型配置（从数据库拉取，只回显脱敏 Key；未配置返回 null） */
+export const getCurrentModelConfig = () => http.get<ModelConfigCurrent | null>('/api/admin/model-config/current')
+
+/** 保存全局模型配置：apiKey 留空表示不修改已保存的 Key */
+export const saveModelConfig = (payload: { apiKey: string; workspaceId: string }) =>
+  http.post<ModelConfigCurrent>('/api/admin/model-config/save', payload)
+
+/** 测试模型连通性：对百炼实时语音做一次真实 WSS 握手；字段留空回退已保存配置 */
+export const testModelConfig = (payload: { apiKey?: string; workspaceId?: string }) =>
+  http.post<ModelConfigTestResult>('/api/admin/model-config/test', payload)
 
 /** 删除面试配置；被邀请码引用时后端会拒绝 */
 export const deleteExamConfig = (id: number) => http.delete<void>(`/api/admin/exam-config/${id}`)

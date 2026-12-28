@@ -9,9 +9,9 @@ spring:
 
   servlet:
     multipart:
-      # 允许大文件上传（简历 / 知识库文件上传）
-      max-file-size: 100MB
-      max-request-size: 100MB
+      # 允许大文件上传（简历 / 知识库文件上传 / 企业面试录像 webm，长面试可达数百 MB）
+      max-file-size: 1024MB
+      max-request-size: 1024MB
 
 # 模型调用说明：
 # 对话模型、嵌入模型（Base URL / API Key / 模型名）全部由前端在请求里传入，
@@ -26,3 +26,15 @@ mybatis-plus:
   mapper-locations: classpath*:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
+
+# 模型配置（API Key）落库加密主密钥：AES-256-GCM，生产请用环境变量 MODEL_CONFIG_SECRET 覆盖
+model-config:
+  secret: ${MODEL_CONFIG_SECRET:ai-interview-local-model-config-secret-change-me}
+
+# MinIO 对象存储：企业面试录像上传。
+# 密钥不在配置文件里写死，直接读本机环境变量 MINIO_ACCESSKEY / MINIO_SECRETKEY
+minio:
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  access-key: ${MINIO_ACCESSKEY:}
+  secret-key: ${MINIO_SECRETKEY:}
+  bucket: ${MINIO_BUCKET:ai-interview}

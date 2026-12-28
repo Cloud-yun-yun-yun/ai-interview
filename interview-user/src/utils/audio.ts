@@ -44,7 +44,7 @@ export async function createRecorder(handlers: RecorderHandlers) {
   const Ctor = window.AudioContext || (window as any).webkitAudioContext
   if (!Ctor) {
     handlers.onError?.('当前浏览器不支持音频采集')
-    return { start: async () => {}, stop: () => {}, isRecording: () => false }
+    return { start: async () => {}, stop: () => {}, isRecording: () => false, getStream: (): MediaStream | null => null }
   }
 
   stream = await navigator.mediaDevices.getUserMedia({
@@ -58,6 +58,8 @@ export async function createRecorder(handlers: RecorderHandlers) {
 
   return {
     isRecording: () => recording,
+    /** 暴露底层麦克风流：企业面试录像（MediaRecorder）需要复用它作为音轨 */
+    getStream: (): MediaStream | null => stream,
     async start() {
       if (recording) return
       ctx = new Ctor()
