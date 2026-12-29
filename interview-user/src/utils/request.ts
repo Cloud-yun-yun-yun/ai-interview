@@ -21,9 +21,10 @@ type ReqConfig = InternalAxiosRequestConfig & { silentError?: boolean }
 //添加请求拦截器
 service.interceptors.request.use(
     config => {
-        const token = localStorage.getItem('token')
+        // 用户端已去登录：统一携带服务端下发的客户端凭证 token（首次保存模型配置后获得）
+        const token = localStorage.getItem('client_token')
         if (token) {
-            config.headers.Authorization = `Bearer ${token}`
+            config.headers['X-Client-Token'] = token
         }
         return config
     },

@@ -40,11 +40,11 @@ const toggleFullscreen = () => {
         <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
       </button>
 
-      <el-tooltip content="回到工作台" placement="right">
+      <el-tooltip content="回到企业面试" placement="right">
         <button
             class="home-fab"
             :class="{ collapsed, locked: examLock.locked }"
-            @click="router.push('/backend/dashboard')"
+            @click="router.push('/interview/enterprise/invite')"
         >
           <el-icon><House /></el-icon>
         </button>

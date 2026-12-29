@@ -159,9 +159,20 @@ public class ModelConfigService {
                 workspaceId = existing.getWorkspaceId().trim();
             }
         }
-        if (apiKey.isEmpty()) {
+        return testConnection(apiKey, workspaceId);
+    }
+
+    /**
+     * 测试指定凭据连通性（管理端与用户端共用）：
+     * 向百炼实时语音做一次真实 WSS 握手——与候选人面试走的链路完全一致。
+     * 请求头鉴权失败时按同样规则用 api_key 查询参数重试一次（兼容临时 sk-ws- Key）。
+     */
+    public ModelConfigTestVO testConnection(String apiKey, String workspaceId) {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
             return new ModelConfigTestVO(false, "请先填写 API Key（或先保存配置）", null);
         }
+        apiKey = apiKey.trim();
+        workspaceId = workspaceId == null ? "" : workspaceId.trim();
         if (!WORKSPACE_PATTERN.matcher(workspaceId).matches()) {
             return new ModelConfigTestVO(false, "业务空间 ID 格式不正确，应形如 ws-xxxxxxxx", null);
         }

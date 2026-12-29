@@ -1,6 +1,10 @@
 package com.yun.aiinterview.ws;
 
-import com.yun.aiinterview.utils.JwtUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.yun.aiinterview.entity.InterviewRecord;
+import com.yun.aiinterview.entity.UserModelConfig;
+import com.yun.aiinterview.mapper.InterviewRecordMapper;
+import com.yun.aiinterview.mapper.UserModelConfigMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
@@ -22,7 +26,9 @@ import java.util.Map;
  * 语音面试 WebSocket 配置（原生 Spring WebSocket，未使用 STOMP / Netty）。
  *
  * 浏览器 <-> 本服务 /api/voice/stream <-> 千问 Omni Realtime
- * 握手阶段用 URL 上的 token 做鉴权（浏览器 WebSocket 无法自定义请求头）。
+ * 用户端已去掉登录，握手 token 有两种合法来源：
+ *   1. 自助面试：浏览器保存的 X-Client-Token（user_model_config.access_token）；
+ *   2. 企业面试：考试会话 sessionId（interview_record.session_id，进入会话时由服务端签发，含随机 UUID）。
  */
 @Configuration
 @EnableWebSocket
@@ -34,7 +40,8 @@ public class VoiceRealtimeConfig implements WebSocketConfigurer {
     private static final String ATTR_USER_ID = "userId";
 
     private final VoiceRealtimeHandler voiceRealtimeHandler;
-    private final JwtUtil jwtUtil;
+    private final UserModelConfigMapper userModelConfigMapper;
+    private final InterviewRecordMapper interviewRecordMapper;
 
     /** 语音帧（base64 音频）较大，放宽 Tomcat WebSocket 缓冲区 */
     @Bean
@@ -49,12 +56,12 @@ public class VoiceRealtimeConfig implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(voiceRealtimeHandler, PATH)
-                .addInterceptors(new JwtHandshakeInterceptor())
+                .addInterceptors(new ClientHandshakeInterceptor())
                 .setAllowedOriginPatterns("*");
     }
 
-    /** 从 ?token= 解析登录态，解析失败直接拒绝握手 */
-    private class JwtHandshakeInterceptor implements HandshakeInterceptor {
+    /** 从 ?token= 解析客户端身份（自助 client token 或企业考试 sessionId），解析失败直接拒绝握手 */
+    private class ClientHandshakeInterceptor implements HandshakeInterceptor {
 
         @Override
         public boolean beforeHandshake(ServerHttpRequest request,
@@ -65,7 +72,7 @@ public class VoiceRealtimeConfig implements WebSocketConfigurer {
                     .build()
                     .getQueryParams()
                     .getFirst("token");
-            Long userId = token == null || token.isBlank() ? null : jwtUtil.parseUserId(token);
+            Long userId = resolveIdentity(token);
             if (userId == null) {
                 response.setStatusCode(HttpStatus.UNAUTHORIZED);
                 log.warn("语音 WebSocket 握手被拒绝：token 无效");
@@ -81,5 +88,23 @@ public class VoiceRealtimeConfig implements WebSocketConfigurer {
                                    WebSocketHandler wsHandler,
                                    Exception exception) {
         }
+    }
+
+    private Long resolveIdentity(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        String value = token.trim();
+        UserModelConfig config = userModelConfigMapper.selectOne(
+                new LambdaQueryWrapper<UserModelConfig>().eq(UserModelConfig::getAccessToken, value));
+        if (config != null) {
+            return config.getId();
+        }
+        InterviewRecord record = interviewRecordMapper.selectOne(
+                new LambdaQueryWrapper<InterviewRecord>().eq(InterviewRecord::getSessionId, value));
+        if (record != null) {
+            return record.getAppointmentId() == null ? 0L : record.getAppointmentId();
+        }
+        return null;
     }
 }

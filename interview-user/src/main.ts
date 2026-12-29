@@ -9,8 +9,13 @@ import './utils/theme'
 import './styles/dark.css'
 import App from './App.vue'
 import router from './router'
+import { loadUserConfig } from './utils/chatConfig'
 
 const app = createApp(App)
 app.use(ElementPlus)
 app.use(router)
-app.mount('#app')
+
+// 启动时凭 localStorage 里的 client token 从服务端拉取模型配置（无 token 则直接视为未配置）
+loadUserConfig().finally(() => {
+  app.mount('#app')
+})

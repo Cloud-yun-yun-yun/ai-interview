@@ -63,6 +63,7 @@ let dialogueSentCount = 0
 // 录像：摄像头画面 + 麦克风音轨合成一条流，MediaRecorder 录成 webm，结束上传 MinIO
 let mediaRecorder: MediaRecorder | null = null
 let recordedChunks: Blob[] = []
+let lastRecordingBlob: Blob | null = null
 let recordingTask: Promise<void> | null = null
 let recordingMime = 'video/webm'
 
@@ -267,9 +268,10 @@ async function startInterview() {
     ElMessage.warning('语音模型未配置，请联系面试官或管理员完成「API Key 配置」')
     return
   }
-  const token = localStorage.getItem('token') || ''
+  // 用户端已去登录：WSS 握手以本场考试 sessionId 作为凭证（服务端校验 interview_record）
+  const token = sessionId.value
   if (!token) {
-    ElMessage.warning('登录状态已失效，请重新登录')
+    ElMessage.warning('考试会话不存在，请返回重新进入')
     return
   }
 
@@ -483,6 +485,7 @@ function stopRecording(): Promise<void> {
         resolve()
         return
       }
+      lastRecordingBlob = blob
       uploadExamRecording(sessionId.value, blob, { silentError: true })
         .then(() => console.info('[enterpriseExam] 面试录像上传成功：' + blob.size + ' bytes'))
         .catch((e) => console.warn('[enterpriseExam] 面试录像上传失败：', e))
@@ -574,8 +577,35 @@ async function finishInterview(tip?: string) {
   await Promise.allSettled([reportFinish(), submitDialogues(), recTask])
   // 结束上报完成后再解锁，恢复菜单与路由自由跳转
   unlockExam(sessionId.value)
+  // 给候选人本地留一份录像（浏览器直接下载本次录制的 webm）
+  if (lastRecordingBlob) {
+    try {
+      await ElMessageBox.confirm(
+        '面试已结束，本场录像已归档。是否将录像下载到本地留存一份？',
+        '保存录像',
+        { confirmButtonText: '下载录像', cancelButtonText: '不下载', type: 'success' }
+      )
+      downloadRecordingLocally()
+    } catch {
+      // 用户选择不下载
+    }
+  }
   ElMessage.success(tip || '面试已结束，感谢您的参与')
-  router.replace('/backend/enterprise/invite')
+  router.replace('/interview/enterprise/invite')
+}
+
+/** 把本场录像 Blob 保存为本地 webm 文件 */
+function downloadRecordingLocally() {
+  if (!lastRecordingBlob) return
+  const url = URL.createObjectURL(lastRecordingBlob)
+  const a = document.createElement('a')
+  const name = session.value?.candidateName || '候选人'
+  a.href = url
+  a.download = `企业面试录像-${name}-${Date.now()}.webm`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
 
 /**
@@ -598,7 +628,7 @@ function exitWithoutVoid() {
   void submitDialogues()
   unlockExam(sessionId.value)
   ElMessage.info('已退出面试，本场面试未作废，可凭邀请码重新进入')
-  router.replace('/backend/enterprise/invite')
+  router.replace('/interview/enterprise/invite')
 }
 
 onMounted(async () => {
@@ -655,7 +685,7 @@ onBeforeUnmount(() => {
     <div v-if="loading" class="center-state">正在加载面试信息…</div>
     <div v-else-if="loadError" class="center-state">
       <p class="error-text">{{ loadError }}</p>
-      <button class="back-btn" @click="router.replace('/backend/enterprise/invite')">返回输入邀请码</button>
+      <button class="back-btn" @click="router.replace('/interview/enterprise/invite')">返回输入邀请码</button>
     </div>
 
     <template v-else>

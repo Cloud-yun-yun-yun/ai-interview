@@ -2,6 +2,9 @@ package com.yun.aiinterview.service;
 
 import com.yun.aiinterview.handler.BusinessException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
@@ -13,11 +16,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
 
 /**
- * 文件处理服务：哈希计算与文本解析，统一交由 Spring 管理
+ * 文件处理服务：哈希计算与文本解析，统一交由 Spring 管理。
+ * 纯文本 / PDF 走轻量专用解析（避免 Tika 对非压缩流误判）；doc/docx 走 Tika。
  */
 @Service
 @Slf4j
@@ -61,35 +67,69 @@ public class FileService {
 
     public String parseText(MultipartFile file) {
         try {
-            return parse(file.getInputStream(), file.getOriginalFilename());
-        } catch (IOException e) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "文件解析失败");
+            String filename = file.getOriginalFilename();
+            String ext = extensionOf(filename);
+            // 常见纯文本格式直接按 UTF-8 读取，避免 Tika 把普通文本当压缩包探测
+            if ("txt".equals(ext) || "md".equals(ext) || "markdown".equals(ext)) {
+                try (InputStream in = file.getInputStream()) {
+                    return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                }
+            }
+            if ("html".equals(ext) || "htm".equals(ext)) {
+                try (InputStream in = file.getInputStream()) {
+                    return stripHtml(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+            if ("pdf".equals(ext)) {
+                return parsePdf(file.getBytes());
+            }
+            return parseWithTika(file.getInputStream(), filename);
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("解析文件失败: {}", file.getOriginalFilename(), e);
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "解析文件失败: " + file.getOriginalFilename());
         }
     }
 
-    private String parse(InputStream inputStream, String filename) {
-        // 1. 创建自动检测解析器（会按文件头 magic bytes 自动识别类型）
+    private String parsePdf(byte[] bytes) throws IOException {
+        try (PDDocument document = Loader.loadPDF(bytes)) {
+            return new PDFTextStripper().getText(document);
+        }
+    }
+
+    private String parseWithTika(InputStream inputStream, String filename) {
         AutoDetectParser parser = new AutoDetectParser();
-
-        // 2. 准备接收器（-1 表示不限制字符数）
         BodyContentHandler handler = new BodyContentHandler(-1);
-
-        // 3. 准备元数据容器
         Metadata metadata = new Metadata();
-        // filename 可空：有则作为类型识别的辅助 hint，无则由 AutoDetectParser 自动嗅探
         if (filename != null && !filename.isBlank()) {
             metadata.set(TikaCoreProperties.RESOURCE_NAME_KEY, filename);
         }
         try (TikaInputStream stream = TikaInputStream.get(inputStream)) {
-
-            // 4. 解析：自动识别 -> 调用对应解析器 -> 内容写入 handler
             parser.parse(stream, handler, metadata);
-
-            // 5. 直接拿到文本并返回
             return handler.toString();
-
         } catch (Exception e) {
             throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "解析文件失败: " + filename);
         }
+    }
+
+    private String stripHtml(String html) {
+        return html
+                .replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ")
+                .replaceAll("(?i)<br\\s*/?>", "\n")
+                .replaceAll("(?i)</(p|div|li|tr|h[1-6])>", "\n")
+                .replaceAll("<[^>]+>", " ")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replaceAll("[ \\t\\x0B\\f\\r]+", " ")
+                .replaceAll("\\n\\s*\\n+", "\n")
+                .trim();
+    }
+
+    private static String extensionOf(String filename) {
+        if (filename == null || filename.lastIndexOf('.') == -1) return "";
+        return filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
     }
 }

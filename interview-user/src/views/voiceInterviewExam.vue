@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { Close, Microphone, Mute, Phone } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import robotFace from '@/assets/robot_face.png'
-import { getVoiceApiKey, getVoice, getVoiceWorkspaceId, VOICE_PRESETS } from '@/utils/chatConfig'
+import {
+  getVoiceApiKey, getVoice, getVoiceWorkspaceId, getClientToken, loadUserConfig, VOICE_PRESETS
+} from '@/utils/chatConfig'
 import { DEFAULT_OMNI_MODEL, buildInstructions } from '@/utils/omniRealtime'
 import { VoiceSocket } from '@/utils/voiceSocket'
 import { buildInterviewPrompt, finishVoiceSession, saveInterviewMemory } from '@/api/business'
@@ -132,19 +134,23 @@ function resetInterview(reason?: string) {
 /** 点击绿色电话按钮：建立 WSS 连接，开始面试 */
 async function startInterview() {
   if (finished.value || interviewStarted.value) return
+  // 页面刷新后若内存配置为空，凭本地 token 再从服务端拉一次
+  if (!getVoiceApiKey() || !getVoiceWorkspaceId()) {
+    await loadUserConfig().catch(() => {})
+  }
   const apiKey = getVoiceApiKey()
   if (!apiKey) {
-    ElMessage.warning('请先在工作台「模型配置」中填写阿里云百炼 API Key')
+    ElMessage.warning('请先在「自助面试」页面完成模型配置')
     return
   }
   const workspaceId = getVoiceWorkspaceId()
   if (!workspaceId) {
-    ElMessage.warning('请先在工作台「模型配置」中填写百炼业务空间 ID（形如 ws-xxxxxxxx）')
+    ElMessage.warning('请先在「自助面试」页面填写百炼业务空间 ID（形如 ws-xxxxxxxx）')
     return
   }
-  const token = localStorage.getItem('token') || ''
+  const token = getClientToken()
   if (!token) {
-    ElMessage.warning('登录状态已失效，请重新登录')
+    ElMessage.warning('登录凭证缺失，请先在「自助面试」页面重新保存模型配置')
     return
   }
 
@@ -214,6 +220,7 @@ async function startInterview() {
       }
     },
   })
+  // WSS 握手 token：这里传客户端登录记忆 token（客户端身份），模型 key 仍随会话 payload 下发
   client.connect(token, {
     apiKey,
     workspaceId,

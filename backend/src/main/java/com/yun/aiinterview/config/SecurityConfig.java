@@ -41,14 +41,14 @@ public class SecurityConfig {
                         // 管理端登录放行，其余管理端接口要求 ROLE_ADMIN（token 里 role=ADMIN）
                         .requestMatchers("/api/admin/auth/login").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // 用户端：只有登录注册放行，其余接口走 JWT
-                        .requestMatchers("/api/user/login", "/api/user/register").permitAll()
+                        // 用户端已去掉登录注册：所有用户端接口开放，靠 client token / 邀请码 / 考试 sessionId 做业务归属校验
+                        .requestMatchers("/api/user/**").permitAll()
                         // 语音面试 WebSocket 握手：token 在 URL 查询参数里，由握手拦截器自行校验
                         .requestMatchers(VoiceRealtimeConfig.PATH, VoiceRealtimeConfig.PATH + "/**").permitAll()
                         // 前端静态资源
                         .requestMatchers("/", "/index.html", "/assets/**", "/*.png", "/*.svg", "/*.ico").permitAll()
                         // Vue Router history 路由（页面刷新时由 Tomcat 转发到 index.html）
-                        .requestMatchers("/login", "/register", "/backend", "/backend/**").permitAll()
+                        .requestMatchers("/interview", "/interview/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) ->

@@ -3,123 +3,66 @@ import { ElMessage } from 'element-plus'
 import InterviewLayout from '@/layout/InterviewLayout.vue'
 import { examLock, isExamLocked } from '@/utils/examLock'
 
+/**
+ * 用户端定位：企业约面 + 自助模拟面试，统一挂在 /interview 项目前缀下。
+ * 已去掉登录页与登录守卫，访问网址默认进入企业约面（邀请码）页面。
+ * 注意：这里只定义前端页面路径，后端接口统一仍为 /api/**。
+ */
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
       path: '/',
-      name: 'Root',
-      component: () => import('@/views/login.vue'), // 随便一个组件，实际会被重定向走
-      meta: { root: true },
-    },
-    {
-      path: '/login',
-      name: 'Login',
-      component: () => import('@/views/login.vue'),
-      meta: { guest: true }
-    },
-    {
-      path: '/backend',
       component: InterviewLayout,
-      meta: { requiresAuth: true },
+      redirect: '/interview/enterprise/invite',
       children: [
-        {
-          path: '/backend/dashboard',
-          name: 'dashboard',
-          component: () => import('@/views/dashboard.vue'),
-          meta: { title: '工作台', icon: 'DataBoard' }
-        },
         // ---------- 企业面试（凭邀请码进入的正式考试） ----------
         {
-          path: 'enterprise/invite',
+          path: 'interview/enterprise/invite',
           name: 'enterpriseInvite',
           component: () => import('@/views/enterpriseInvite.vue'),
           meta: { title: '企业面试', icon: 'Briefcase' }
         },
         {
-          path: 'enterprise/confirm',
+          path: 'interview/enterprise/confirm',
           name: 'enterpriseConfirm',
           component: () => import('@/views/enterpriseConfirm.vue'),
-          meta: { title: '补全个人信息', icon: 'Briefcase', activeMenu: '/backend/enterprise/invite' }
+          meta: { title: '补全个人信息', icon: 'Briefcase', activeMenu: '/interview/enterprise/invite' }
         },
         {
-          path: 'enterprise/exam/:sessionId',
+          path: 'interview/enterprise/exam/:sessionId',
           name: 'enterpriseExam',
           component: () => import('@/views/enterpriseExam.vue'),
-          meta: { title: '企业面试', icon: 'Briefcase', activeMenu: '/backend/enterprise/invite' }
+          meta: { title: '企业面试', icon: 'Briefcase', activeMenu: '/interview/enterprise/invite' }
         },
+        // ---------- 自助面试 ----------
         {
-          path: '/backend/record',
-          name: 'record',
-          component: () => import('@/views/record.vue'),
-          meta: { title: '面试记录', icon: 'List' }
-        },
-        {
-          path: '/backend/knowledgeBase',
-          name: 'knowledgeBase',
-          component: () => import('@/views/knowledgeBase.vue'),
-          meta: { title: '知识库管理', icon: 'Reading' }
-        },
-        {
-          path: '/backend/resume',
-          name: 'resumeManage',
-          component: () => import('@/views/resumeManage.vue'),
-          meta: { title: '简历管理', icon: 'Document' }
-        },
-        {
-          path: '/backend/resume/upload',
-          name: 'resumeUpload',
-          component: () => import('@/views/resumeUpload.vue'),
-          meta: { title: '上传简历', icon: 'Upload' }
-        },
-        {
-          path: '/backend/kbChat',
-          name: 'kbChat',
-          component: () => import('@/views/kbChat.vue'),
-          meta: { title: '知识库对话', icon: 'ChatDotRound' }
-        },
-        {
-          path: '/backend/knowledgeBase/upload',
-          name: 'knowledgeBaseUpload',
-          component: () => import('@/views/knowledgeBaseUpload.vue'),
-          meta: { title: '上传知识库', icon: 'Upload' }
-        },
-        {
-          path: 'voice/interview/prepare',
-          name: 'voiceInterviewPrepare',
+          path: 'interview/self/prepare',
+          name: 'selfInterviewPrepare',
           component: () => import('@/views/interviewPrepare.vue'),
-          meta: { title: '面试准备', icon: 'Microphone' }
+          meta: { title: '自助面试', icon: 'Microphone' }
         },
         {
-          path: 'voice/interview/exam/:sessionId',
-          name: 'voiceInterview',
+          path: 'interview/self/exam/:sessionId',
+          name: 'selfInterview',
           component: () => import('@/views/voiceInterviewExam.vue'),
-          meta: { title: '语音面试', icon: 'Microphone' }
+          meta: { title: '自助面试', icon: 'Microphone', activeMenu: '/interview/self/prepare' }
         }
       ]
+    },
+    // 旧书签 / 无效地址统一回到企业约面首页
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/interview/enterprise/invite'
     }
   ]
 })
 
-function isAuthenticated(): boolean {
-  return !!localStorage.getItem('token')
-}
-
-router.beforeEach((to, _from) => {
+router.beforeEach((to) => {
   // 企业面试进行中：拦截一切离开考试页的跳转（含菜单、浏览器后退/前进），提示先完成当前考试
   if (isExamLocked() && !(to.name === 'enterpriseExam' && to.params.sessionId === examLock.sessionId)) {
     ElMessage.warning('请先完成当前考试')
     return false
-  }
-  if (to.meta.root) {
-    return isAuthenticated() ? { path: '/backend/dashboard' } : { name: 'Login' }
-  }
-  if (to.meta.requiresAuth && !isAuthenticated()) {
-    const redirectPath = to.fullPath === '/login' ? undefined : to.fullPath;
-    return { path: '/login', query: { redirect: redirectPath } }
-  }
-  if (to.meta.guest && isAuthenticated()) {
-    return { path: '/backend/dashboard' }
   }
   return true
 })

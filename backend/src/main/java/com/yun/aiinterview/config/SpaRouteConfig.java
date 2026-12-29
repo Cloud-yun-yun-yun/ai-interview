@@ -13,9 +13,7 @@ public class SpaRouteConfig implements WebMvcConfigurer {
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
-        registry.addViewController("/login").setViewName("forward:/index.html");
-        registry.addViewController("/register").setViewName("forward:/index.html");
-        registry.addViewController("/backend").setViewName("forward:/index.html");
-        registry.addViewController("/backend/**").setViewName("forward:/index.html");
+        registry.addViewController("/interview").setViewName("forward:/index.html");
+        registry.addViewController("/interview/**").setViewName("forward:/index.html");
     }
 }

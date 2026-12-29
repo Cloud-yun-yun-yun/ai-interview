@@ -1,21 +1,22 @@
 /**
  * 全局模型配置（只支持阿里云百炼）：文本对话 / 文本向量 / 全模态实时语音。
  *
- * 三类模型共用同一个 Base URL 与同一个 API Key，只额外保存：
- *   - 文本模型名（二选一）
- *   - 百炼业务空间 ID（实时语音 WSS 专属域名前缀）
- *   - 面试音色（准备页选择）
- *
- * 所有配置都由前端持有，随请求一起发给后端；后端不落库、不写死任何 Key。
+ * 用户端已去掉登录：浏览器 localStorage 只保存服务端下发的 access_token（登录记忆），
+ * API Key / 业务空间 ID 加密存储在服务端 user_model_config 表，页面启动时凭 token 拉取到内存，
+ * 不在浏览器持久化保存 Key。无 token 时首次保存配置由后端创建记录并返回 token。
  */
+import service from '@/utils/request'
 
-const KEY_API = 'chat_api_key'
-const KEY_MODEL = 'chat_model_name'
-const KEY_VOICE_WORKSPACE = 'voice_workspace_id'
+const KEY_TOKEN = 'client_token'
 const KEY_VOICE = 'voice_name'
 
-/** 兼容旧版本分开保存的三个 Key，首次读取时合并到统一 Key 上 */
-const LEGACY_KEYS = ['voice_api_key', 'embedding_api_key', 'embedding_base_url', 'embedding_model_name', 'chat_base_url', 'chat_provider']
+/** 清除旧版本遗留在浏览器的明文模型配置，避免继续落盘 */
+const LEGACY_KEYS = [
+  'token',
+  'chat_api_key', 'chat_model_name', 'voice_workspace_id',
+  'voice_api_key', 'embedding_api_key', 'embedding_base_url',
+  'embedding_model_name', 'chat_base_url', 'chat_provider'
+]
 
 /** 阿里云百炼 OpenAI 兼容模式地址 */
 export const ALIYUN_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
@@ -43,33 +44,106 @@ export const VOICE_PRESETS: VoicePreset[] = [
 ]
 export const DEFAULT_VOICE = 'Tina'
 
-/** 统一 API Key：文本 / 向量 / 语音共用，旧版本的分项 Key 直接迁移过来 */
-export function getApiKey(): string {
-  const saved = localStorage.getItem(KEY_API)
-  if (saved && saved.trim()) return saved.trim()
-  for (const legacy of ['voice_api_key', 'embedding_api_key']) {
-    const value = (localStorage.getItem(legacy) || '').trim()
-    if (value) return value
-  }
-  return ''
-}
-export function setApiKey(value: string) {
-  if (value && value.trim()) localStorage.setItem(KEY_API, value.trim())
-  else localStorage.removeItem(KEY_API)
-  LEGACY_KEYS.forEach(k => localStorage.removeItem(k))
+export interface UserModelConfigVO {
+  token: string
+  apiKey: string
+  keyMask: string
+  workspaceId: string
+  chatModel: string
+  voice: string
 }
 
+/** 内存态配置：每次刷新页面后凭 token 从服务端拉取，不写入 localStorage */
+const state = {
+  apiKey: '',
+  keyMask: '',
+  workspaceId: '',
+  chatModel: DEFAULT_CHAT_MODEL as string,
+  voice: (localStorage.getItem(KEY_VOICE) || DEFAULT_VOICE) as string,
+}
+
+function applyConfig(vo: UserModelConfigVO | null) {
+  if (!vo) {
+    state.apiKey = ''
+    state.keyMask = ''
+    state.workspaceId = ''
+    state.chatModel = DEFAULT_CHAT_MODEL
+    return
+  }
+  state.apiKey = vo.apiKey || ''
+  state.keyMask = vo.keyMask || ''
+  state.workspaceId = vo.workspaceId || ''
+  state.chatModel = vo.chatModel || DEFAULT_CHAT_MODEL
+  if (vo.voice) state.voice = vo.voice
+}
+
+export function getClientToken(): string {
+  return (localStorage.getItem(KEY_TOKEN) || '').trim()
+}
+
+function setClientToken(token: string) {
+  if (token && token.trim()) localStorage.setItem(KEY_TOKEN, token.trim())
+  else localStorage.removeItem(KEY_TOKEN)
+}
+
+/** 启动 / 进入自助面试时拉取服务端配置；无 token 或拉取失败则视为未配置 */
+export async function loadUserConfig(): Promise<void> {
+  LEGACY_KEYS.forEach(k => localStorage.removeItem(k))
+  const token = getClientToken()
+  if (!token) {
+    applyConfig(null)
+    return
+  }
+  try {
+    const vo = await service.get('/api/user/model-config', { silentError: true } as any) as unknown as UserModelConfigVO | null
+    if (vo && vo.token) {
+      applyConfig(vo)
+    } else {
+      applyConfig(null)
+    }
+  } catch (e) {
+    console.warn('[chatConfig] 拉取服务端模型配置失败：', e)
+    applyConfig(null)
+  }
+}
+
+/** 保存配置到服务端：只传 API Key 与业务空间 ID，首次保存响应带回 token 写入本地作为登录记忆 */
+export async function saveUserConfig(payload: {
+  apiKey?: string
+  workspaceId: string
+}): Promise<UserModelConfigVO> {
+  const vo = await service.post('/api/user/model-config', payload) as unknown as UserModelConfigVO
+  if (vo?.token) setClientToken(vo.token)
+  applyConfig(vo)
+  return vo
+}
+
+export interface ModelConfigTestVO {
+  ok: boolean
+  message: string
+  latencyMs?: number
+}
+
+/** 测试连通性：复用后端管理端 WSS 握手逻辑，Key / 业务空间留空时回退服务端已存配置 */
+export async function testUserConfig(payload: {
+  apiKey?: string
+  workspaceId?: string
+}): Promise<ModelConfigTestVO> {
+  return await service.post('/api/user/model-config/test', payload, { silentError: true } as any) as unknown as ModelConfigTestVO
+}
+
+export function getApiKey(): string {
+  return state.apiKey
+}
 export function hasApiKey(): boolean {
-  return !!getApiKey()
+  return !!state.apiKey
+}
+export function getKeyMask(): string {
+  return state.keyMask
 }
 
 export function getModelName(): string {
-  const saved = localStorage.getItem(KEY_MODEL)
-  return saved && (CHAT_MODELS as readonly string[]).includes(saved) ? saved : DEFAULT_CHAT_MODEL
-}
-export function setModelName(value: string) {
-  if (value) localStorage.setItem(KEY_MODEL, value)
-  else localStorage.removeItem(KEY_MODEL)
+  return (CHAT_MODELS as readonly string[]).includes(state.chatModel) ? state.chatModel : DEFAULT_CHAT_MODEL
 }
 
 /** 拼接 OpenAI 兼容的 chat/completions 完整地址 */
@@ -85,7 +159,6 @@ export interface ModelPayload {
   dimensions?: number
 }
 
-/** 是否已配置 API Key（kbChat 提交前校验用） */
 export function hasChatApiKey(): boolean {
   return hasApiKey()
 }
@@ -98,9 +171,8 @@ export function getChatModelPayload(): ModelPayload {
   }
 }
 
-// ==================== 文本向量（知识库向量化 / 检索） ====================
+// ==================== 文本向量 ====================
 
-/** 向量模型固定为 text-embedding-v3，与文本模型共用同一个 Key */
 export function hasEmbeddingConfig(): boolean {
   return hasApiKey()
 }
@@ -126,18 +198,17 @@ export function hasVoiceApiKeyConfigured(): boolean {
 
 /** 百炼业务空间 ID（实时语音 WSS 专属域名前缀，形如 ws-xxxxxxxx） */
 export function getVoiceWorkspaceId(): string {
-  return localStorage.getItem(KEY_VOICE_WORKSPACE) || ''
-}
-export function setVoiceWorkspaceId(value: string) {
-  if (value && value.trim()) localStorage.setItem(KEY_VOICE_WORKSPACE, value.trim())
-  else localStorage.removeItem(KEY_VOICE_WORKSPACE)
+  return state.workspaceId
 }
 
 /** 当前面试官音色：准备页可切换，未配置时为默认 Tina */
 export function getVoice(): string {
-  return localStorage.getItem(KEY_VOICE) || DEFAULT_VOICE
+  return state.voice || DEFAULT_VOICE
 }
 export function setVoice(value: string) {
-  if (value && value !== DEFAULT_VOICE) localStorage.setItem(KEY_VOICE, value)
-  else localStorage.removeItem(KEY_VOICE)
+  if (value) {
+    state.voice = value
+    if (value !== DEFAULT_VOICE) localStorage.setItem(KEY_VOICE, value)
+    else localStorage.removeItem(KEY_VOICE)
+  }
 }

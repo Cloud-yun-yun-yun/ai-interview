@@ -29,7 +29,7 @@ async function submit() {
   checking.value = true
   try {
     const vo = await checkExamInvite(raw, { silentError: true })
-    router.push({ path: '/backend/enterprise/confirm', query: { code: vo.code } })
+    router.push({ path: '/interview/enterprise/confirm', query: { code: vo.code } })
   } catch (e) {
     error.value = (e as Error)?.message || '邀请码校验失败，请稍后重试'
   } finally {

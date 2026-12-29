@@ -264,6 +264,13 @@ html.dark .voice-card strong { color: #e6ebf5 !important; }
 html.dark .option-text small,
 html.dark .voice-card small { color: #94a3bb !important; }
 
+/* 自助面试准备页：模型配置卡片 + 简历工具栏 */
+html.dark .config-row { background: #243248 !important; }
+html.dark .config-info,
+html.dark .resume-tip,
+html.dark .resume-edit-head { color: #94a3bb !important; }
+html.dark .optional.warn { background: rgba(184, 130, 48, 0.2) !important; color: #e2b36a !important; }
+
 /* ============ 9. 知识库对话 kbChat ============ */
 html.dark .side-panel,
 html.dark .chat-panel {

@@ -33,12 +33,12 @@ const examInfo = ref<ExamInfoVO | null>(null)
 
 onMounted(() => {
   if (!code.value) {
-    router.replace('/backend/enterprise/invite')
+    router.replace('/interview/enterprise/invite')
   }
 })
 
 function changeCode() {
-  router.replace('/backend/enterprise/invite')
+  router.replace('/interview/enterprise/invite')
 }
 
 /** 手机号输入只留数字，最多 11 位 */
@@ -192,7 +192,7 @@ async function enterExam() {
       { silentError: true }
     )
     stopStreams()
-    router.push(`/backend/enterprise/exam/${vo.sessionId}`)
+    router.push(`/interview/enterprise/exam/${vo.sessionId}`)
   } catch (e) {
     error.value = (e as Error)?.message || '进入面试失败，请稍后重试'
   } finally {

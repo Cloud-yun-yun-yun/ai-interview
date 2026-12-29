@@ -3,6 +3,7 @@ package com.yun.aiinterview.controller.user;
 import com.yun.aiinterview.pojo.dto.MemorySaveDTO;
 import com.yun.aiinterview.result.Result;
 import com.yun.aiinterview.service.InterviewMemoryService;
+import com.yun.aiinterview.service.UserModelConfigService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -17,9 +18,13 @@ import org.springframework.web.bind.annotation.*;
 public class InterviewMemoryController {
 
     private final InterviewMemoryService interviewMemoryService;
+    private final UserModelConfigService configService;
 
     @PostMapping("/save")
-    public Result<Integer> save(@RequestBody MemorySaveDTO dto) {
-        return Result.success(interviewMemoryService.save(dto));
+    public Result<Integer> save(
+            @RequestHeader(value = UserModelConfigService.TOKEN_HEADER, required = false) String token,
+            @RequestBody MemorySaveDTO dto) {
+        Long clientId = configService.requireClientId(token);
+        return Result.success(interviewMemoryService.save(dto, clientId));
     }
 }

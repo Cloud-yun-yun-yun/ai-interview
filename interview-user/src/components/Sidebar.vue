@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  DataBoard, List, Reading, ChatDotRound, Microphone, Document, Briefcase,
-  FullScreen, Moon, Sunny
+  Microphone, Briefcase, FullScreen, Moon, Sunny
 } from "@element-plus/icons-vue";
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -21,13 +20,8 @@ const route = useRoute()
 const router = useRouter()
 
 const menus = [
-  { path: '/backend/dashboard', title: '工作台', icon: DataBoard },
-  { path: '/backend/enterprise/invite', title: '企业面试', icon: Briefcase },
-  { path: '/backend/voice/interview/prepare', title: '语音面试', icon: Microphone },
-  { path: '/backend/kbChat', title: '知识库对话', icon: ChatDotRound },
-  { path: '/backend/knowledgeBase', title: '知识库管理', icon: Reading },
-  { path: '/backend/resume', title: '简历管理', icon: Document },
-  { path: '/backend/record', title: '面试记录', icon: List }
+  { path: '/interview/enterprise/invite', title: '企业面试', icon: Briefcase },
+  { path: '/interview/self/prepare', title: '自助面试', icon: Microphone }
 ]
 
 /** 子页面（确认信息 / 考试页）通过 meta.activeMenu 归到「企业面试」菜单下高亮 */

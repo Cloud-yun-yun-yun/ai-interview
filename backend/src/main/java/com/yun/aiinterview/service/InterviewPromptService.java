@@ -1,12 +1,11 @@
 package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.yun.aiinterview.utils.SecurityUtil;
 import com.yun.aiinterview.entity.CandidateResume;
-import com.yun.aiinterview.entity.Resume;
+import com.yun.aiinterview.entity.SelfInterviewResume;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.CandidateResumeMapper;
-import com.yun.aiinterview.mapper.ResumeMapper;
+import com.yun.aiinterview.mapper.SelfInterviewResumeMapper;
 import com.yun.aiinterview.pojo.dto.InterviewPromptDTO;
 import com.yun.aiinterview.pojo.enums.InterviewDirection;
 import com.yun.aiinterview.pojo.vo.InterviewPromptVO;
@@ -39,7 +38,7 @@ public class InterviewPromptService {
     private static final String PROMPT_LOCATION = "classpath:prompts/";
     /** 参考资料目录：按方向存放，backend / frontend / fullstack，缺失的方向跳过 */
     private static final String KNOWLEDGE_LOCATION = "classpath:knowledge/";
-    private final ResumeMapper resumeMapper;
+    private final SelfInterviewResumeMapper selfResumeMapper;
     private final CandidateResumeMapper candidateResumeMapper;
     private final ResourceLoader resourceLoader;
     private final InterviewMemoryService interviewMemoryService;
@@ -47,10 +46,10 @@ public class InterviewPromptService {
     /** 懒缓存：只有第一次用到某个提示词时才从 resource 读取，之后命中内存。Optional.empty 代表读取失败不重复尝试 */
     private final Map<String, Optional<String>> promptCache = new ConcurrentHashMap<>();
 
-    public InterviewPromptService(ResumeMapper resumeMapper, CandidateResumeMapper candidateResumeMapper,
+    public InterviewPromptService(SelfInterviewResumeMapper selfResumeMapper, CandidateResumeMapper candidateResumeMapper,
                                   ResourceLoader resourceLoader,
                                   InterviewMemoryService interviewMemoryService) {
-        this.resumeMapper = resumeMapper;
+        this.selfResumeMapper = selfResumeMapper;
         this.candidateResumeMapper = candidateResumeMapper;
         this.resourceLoader = resourceLoader;
         this.interviewMemoryService = interviewMemoryService;
@@ -100,18 +99,17 @@ public class InterviewPromptService {
      *
      * @return 完整 instructions，供前端作为全模态模型的 system prompt
      */
-    public InterviewPromptVO buildInstructions(InterviewPromptDTO dto) {
+    public InterviewPromptVO buildInstructions(InterviewPromptDTO dto, Long clientId) {
         InterviewDirection direction = InterviewDirection.fromId(dto.getDirectionId());
         StringBuilder sb = basePrompt(direction, dto.getJdText());
 
         String resumeName = "";
         Long resumeId = dto.getResumeId();
         if (resumeId != null) {
-            Long userId = SecurityUtil.getCurrentUserId();
-            Resume resume = resumeMapper.selectOne(
-                    new LambdaQueryWrapper<Resume>()
-                            .eq(Resume::getId, resumeId)
-                            .eq(Resume::getUserId, userId));
+            SelfInterviewResume resume = selfResumeMapper.selectOne(
+                    new LambdaQueryWrapper<SelfInterviewResume>()
+                            .eq(SelfInterviewResume::getId, resumeId)
+                            .eq(SelfInterviewResume::getClientId, clientId));
             if (resume == null) {
                 throw new BusinessException(HttpStatus.NOT_FOUND, "简历不存在或无权访问：" + resumeId);
             }
@@ -119,7 +117,7 @@ public class InterviewPromptService {
             appendResume(sb, resume.getContent());
         }
 
-        appendMemory(sb, direction);
+        appendMemory(sb, direction, clientId);
         return new InterviewPromptVO(sb.toString(), direction.getLabel(), resumeName);
     }
 
@@ -176,11 +174,11 @@ public class InterviewPromptService {
         }
     }
 
-    /** 自助面试的历史记忆：查当前用户同方向下 AI 问过的完整问题，拼进提示词，避免重复提问 */
-    private void appendMemory(StringBuilder sb, InterviewDirection direction) {
+    /** 自助面试的历史记忆：查当前客户端身份同方向下 AI 问过的完整问题，拼进提示词，避免重复提问 */
+    private void appendMemory(StringBuilder sb, InterviewDirection direction, Long clientId) {
         // 读取失败不应影响面试正常开始，故整体 try-catch 兜底。
         try {
-            List<String> history = interviewMemoryService.findRecent(direction.getId());
+            List<String> history = interviewMemoryService.findRecent(direction.getId(), clientId);
             if (!history.isEmpty()) {
                 String memoryGuide = prompt("memory");
                 if (!memoryGuide.isBlank()) {
