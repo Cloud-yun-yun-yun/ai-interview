@@ -9,8 +9,8 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 管理端编辑约面：改人、改配置、改时间、换简历，顺手可以发/换邀请码。
- * 邀请码不传就只改资料；传了就在同一次提交里占用（一码一人）。
+ * 管理端编辑约面：改人、改配置、改时间、换简历。
+ * 邀请码建单时已自动生成并绑定这条约面，编辑不改码。
  */
 @Data
 public class AppointmentUpdateDTO {
@@ -34,7 +34,4 @@ public class AppointmentUpdateDTO {
 
     @Size(max = 255, message = "备注最多 255 个字符")
     private String remark;
-
-    /** 要发给这条约面的邀请码；空 = 不动现有码 */
-    private Long inviteCodeId;
 }

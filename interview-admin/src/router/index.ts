@@ -51,13 +51,6 @@ const router = createRouter({
           component: () => import('@/views/ai/ApiKeyConfig.vue'),
           meta: { title: 'API Key 配置', group: 'AI 配置' },
         },
-        // ---------- 邀请码 ----------
-        {
-          path: 'invite-code',
-          name: 'InviteCode',
-          component: () => import('@/views/invite/InviteCodeList.vue'),
-          meta: { title: '邀请码管理', group: '' },
-        },
       ],
     },
     {

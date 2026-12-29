@@ -7,8 +7,7 @@ import java.util.List;
  * 只给人数，不给比例上限；趋势只做未来 14 天的排期，不做历史曲线。
  */
 public record DashboardStatsVO(
-        long availableCodes,
-        long pendingInvite,
+        long totalAppointments,
         long awaitingExam,
         long inProgress,
         long finished,

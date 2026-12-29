@@ -59,7 +59,7 @@ const rules: FormRules<typeof form> = {
   durationMinutes: [{ required: true, message: '请选择时长', trigger: 'change' }],
 }
 
-/** 配置是可复用的公共资产（邀请码多人共用），不放候选人简历这类私有数据；
+/** 配置是可复用的公共资产（多个约面共用，每个约面各自绑定专属邀请码），不放候选人简历这类私有数据；
  *  简历按人在「约面」里绑定，见 appointment.resume_id。 */
 
 onMounted(() => {

@@ -16,33 +16,25 @@ const router = useRouter()
 const loading = ref(false)
 const stats = ref<DashboardStats | null>(null)
 
-/** 五个数字卡：可用码 → 待发码 → 待面试 → 进行中 → 已完成，正好是一条链路 */
+/** 四个数字卡：约面总数 → 待面试 → 进行中 → 已完成，正好是一条链路 */
 const statCards = computed(() => {
   const s = stats.value
   return [
     {
-      label: '可用邀请码',
-      value: s?.availableCodes ?? 0,
-      sub: '启用未过期、未分配',
+      label: '约面总数',
+      value: s?.totalAppointments ?? 0,
+      sub: '已创建约面的候选人',
       icon: 'Ticket',
       color: '#1e4266',
       bg: '#e6ebef',
     },
     {
-      label: '待发码',
-      value: s?.pendingInvite ?? 0,
-      sub: '已建约面，未发邀请码',
-      icon: 'AlarmClock',
-      color: '#a8762a',
-      bg: '#f7ecd9',
-    },
-    {
       label: '待面试',
       value: s?.awaitingExam ?? 0,
-      sub: '码已发，等人进考场',
+      sub: '已有邀请码，等人进考场',
       icon: 'Calendar',
-      color: '#2f5b86',
-      bg: '#e4ebf2',
+      color: '#a8762a',
+      bg: '#f7ecd9',
     },
     {
       label: '进行中',
@@ -82,7 +74,7 @@ const shortcuts = [
   { title: '约面管理', desc: '安排候选人面试', icon: 'AlarmClock', path: '/interview/appointment' },
   { title: '面试记录', desc: '看谁考完、考了多久', icon: 'Tickets', path: '/interview/record' },
   { title: 'AI 考试配置', desc: '配置方向/音色/时长', icon: 'Setting', path: '/ai/exam-config' },
-  { title: '邀请码', desc: '生成与分配邀请码', icon: 'Ticket', path: '/invite-code' },
+  { title: 'API Key 配置', desc: '配置并测试全局模型', icon: 'Key', path: '/ai/api-key' },
 ]
 
 const scheduleEl = ref<HTMLElement>()
@@ -241,7 +233,7 @@ function go(path: string) {
 
 <template>
   <div v-loading="loading" class="page">
-    <!-- 五个数字卡：一条链路走到底 -->
+    <!-- 四个数字卡：一条链路走到底 -->
     <div class="stat-row">
       <el-card v-for="item in statCards" :key="item.label" shadow="never" class="stat-card">
         <div class="stat-inner">
@@ -316,7 +308,7 @@ function go(path: string) {
 
 .stat-row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   flex-shrink: 0;
 }
@@ -452,10 +444,10 @@ function go(path: string) {
   transform: translateY(-1px);
 }
 
-/* 中等宽度先退到三列，避免五个卡挤成两行字 */
+/* 中等宽度先退到两列，避免卡片挤成两行字 */
 @media (max-width: 1400px) {
   .stat-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

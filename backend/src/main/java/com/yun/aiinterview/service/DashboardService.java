@@ -1,12 +1,9 @@
 package com.yun.aiinterview.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.yun.aiinterview.entity.Appointment;
 import com.yun.aiinterview.entity.InterviewRecord;
-import com.yun.aiinterview.entity.InviteCode;
 import com.yun.aiinterview.mapper.AppointmentMapper;
 import com.yun.aiinterview.mapper.InterviewRecordMapper;
-import com.yun.aiinterview.mapper.InviteCodeMapper;
 import com.yun.aiinterview.pojo.vo.DashboardStatsVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +11,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -24,35 +20,24 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * 工作台统计：只回答三个问题 —— 还有多少码可用、多少人还没面、多少人面完了。
+ * 工作台统计：还有多少人没面、多少人正在面、多少人面完了。
  * 不统计得分（评分不做），不统计比例，不做趋势（数据量还撑不起趋势解读）。
- * 全部走 MyBatis-Plus 条件查询，小数据量在内存里聚合。
  */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class DashboardService {
 
-    private final InviteCodeMapper inviteCodeMapper;
     private final AppointmentMapper appointmentMapper;
     private final InterviewRecordMapper recordMapper;
 
     public DashboardStatsVO stats() {
-        LocalDateTime now = LocalDateTime.now();
-
-        // 1) 可用邀请码：启用 + 未过期 + 还没分配给人
-        Long available = inviteCodeMapper.selectCount(new LambdaQueryWrapper<InviteCode>()
-                .eq(InviteCode::getEnabled, true)
-                .isNull(InviteCode::getAppointmentId)
-                .and(w -> w.isNull(InviteCode::getExpireAt).or().gt(InviteCode::getExpireAt, now)));
-
         List<Appointment> appointments = appointmentMapper.selectList(null);
         List<Appointment> active = appointments.stream()
                 .filter(a -> !Appointment.STATUS_CANCELLED.equals(a.getStatus()))
                 .toList();
 
-        long pendingInvite = active.stream()
-                .filter(a -> Appointment.STATUS_PENDING.equals(a.getStatus())).count();
+        long totalAppointments = active.size();
 
         // 3) 会话侧：完成人数（有 FINISHED 记录）、进行中
         List<InterviewRecord> records = recordMapper.selectList(null);
@@ -112,8 +97,7 @@ public class DashboardService {
                 records.stream().filter(r -> InterviewRecord.STATUS_CREATED.equals(r.getSessionStatus())).count());
 
         return new DashboardStatsVO(
-                available == null ? 0 : available,
-                pendingInvite,
+                totalAppointments,
                 awaitingExam,
                 inProgress,
                 completedIds.size(),

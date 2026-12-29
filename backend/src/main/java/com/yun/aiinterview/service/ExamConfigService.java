@@ -112,7 +112,7 @@ public class ExamConfigService {
         if (config == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "配置不存在：" + id);
         }
-        // 配置只被约面引用（邀请码不再带配置），有面试计划在用就不能删
+        // 配置只被约面引用，有面试计划在用就不能删
         Long appointmentRefs = appointmentMapper.selectCount(
                 new LambdaQueryWrapper<Appointment>().eq(Appointment::getVoiceConfigId, id));
         long appointmentCount = appointmentRefs == null ? 0 : appointmentRefs;

@@ -16,7 +16,6 @@ const avatarText = computed(() => adminName.value.slice(0, 1).toUpperCase())
 
 const activeMenu = computed(() => route.path)
 const currentTitle = computed(() => (route.meta.title as string) ?? '')
-const currentGroup = computed(() => (route.meta.group as string) ?? '')
 
 async function handleLogout() {
   try {
@@ -56,23 +55,10 @@ async function handleLogout() {
           router
           class="side-menu"
         >
-          <template v-for="item in menus" :key="item.title">
-            <el-sub-menu v-if="item.children" :index="item.title">
-              <template #title>
-                <el-icon><component :is="item.icon" /></el-icon>
-                <span>{{ item.title }}</span>
-              </template>
-              <el-menu-item v-for="child in item.children" :key="child.path" :index="child.path!">
-                <el-icon><component :is="child.icon" /></el-icon>
-                <template #title>{{ child.title }}</template>
-              </el-menu-item>
-            </el-sub-menu>
-
-            <el-menu-item v-else :index="item.path!">
-              <el-icon><component :is="item.icon" /></el-icon>
-              <template #title>{{ item.title }}</template>
-            </el-menu-item>
-          </template>
+          <el-menu-item v-for="item in menus" :key="item.path" :index="item.path">
+            <el-icon><component :is="item.icon" /></el-icon>
+            <template #title>{{ item.title }}</template>
+          </el-menu-item>
         </el-menu>
       </el-scrollbar>
 
@@ -90,7 +76,6 @@ async function handleLogout() {
 
           <el-breadcrumb separator="/">
             <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
-            <el-breadcrumb-item v-if="currentGroup">{{ currentGroup }}</el-breadcrumb-item>
             <el-breadcrumb-item>{{ currentTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
         </div>
@@ -179,8 +164,7 @@ async function handleLogout() {
   width: 220px;
 }
 
-.side-menu .el-menu-item,
-.side-menu :deep(.el-sub-menu__title) {
+.side-menu .el-menu-item {
   height: 44px;
   line-height: 44px;
   margin: 2px 8px;
@@ -188,28 +172,9 @@ async function handleLogout() {
   color: var(--admin-sidebar-text);
 }
 
-.side-menu :deep(.el-sub-menu__title:hover),
 .side-menu .el-menu-item:hover {
   background-color: var(--admin-sidebar-hover);
   color: #e7eef7;
-}
-
-.side-menu :deep(.el-sub-menu .el-menu-item) {
-  min-width: auto;
-  padding-left: 44px !important;
-}
-
-/* 展开的子菜单底色再暗一点，和父级拉开层次 */
-.side-menu :deep(.el-menu--inline) {
-  background-color: rgba(0, 0, 0, 0.14);
-  border-radius: 6px;
-  margin: 0 8px;
-  padding: 2px 0;
-}
-
-.side-menu :deep(.el-menu--inline .el-menu-item) {
-  margin: 2px 0;
-  border-radius: 6px;
 }
 
 .side-menu :deep(.el-menu-item.is-active) {
@@ -228,10 +193,6 @@ async function handleLogout() {
   width: 3px;
   border-radius: 0 3px 3px 0;
   background-color: #5f9ae6;
-}
-
-.side-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-  color: #e7eef7;
 }
 
 .sidebar-footer {

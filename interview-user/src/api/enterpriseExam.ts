@@ -6,7 +6,6 @@ export interface ExamInviteCheckVO {
     code: string
     /** 展示格式（每 4 位一个横线） */
     codeDisplay: string
-    expireAt: string | null
 }
 
 /** 身份核验通过后的约面信息 */
@@ -17,7 +16,6 @@ export interface ExamInfoVO {
     configName: string
     durationMinutes: number | null
     interviewTime: string | null
-    expireAt: string | null
     resumeName: string | null
     remark: string | null
 }

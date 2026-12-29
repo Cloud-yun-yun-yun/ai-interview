@@ -90,7 +90,7 @@ export const saveModelConfig = (payload: { apiKey: string; workspaceId: string }
 export const testModelConfig = (payload: { apiKey?: string; workspaceId?: string }) =>
   http.post<ModelConfigTestResult>('/api/admin/model-config/test', payload)
 
-/** 删除面试配置；被邀请码引用时后端会拒绝 */
+/** 删除面试配置；被约面引用时后端会拒绝 */
 export const deleteExamConfig = (id: number) => http.delete<void>(`/api/admin/exam-config/${id}`)
 
 /** 上传候选人简历，先入简历库 */
@@ -100,36 +100,6 @@ export const uploadCandidateResume = (file: File) => {
   return http.post<CandidateResumeVO>('/api/admin/resume/upload', form)
 }
 
-export interface InviteCodeItem {
-  id: number
-  code: string
-  rawCode: string
-  expireAt: string | null
-  /** false = 手动禁用 */
-  enabled: boolean
-  /** 占用的约面 id；非空 = 已分配给人 */
-  appointmentId: number | null
-  candidateName: string | null
-  usedAt: string | null
-  createTime: string
-}
-
-export interface InviteCodeCreatePayload {
-  expireAt: string | null
-  remark: string
-}
-
-/** 邀请码列表 */
-export const listInviteCodes = () => http.get<InviteCodeItem[]>('/api/admin/invite-code/list')
-
-/** 生成邀请码：一码一人，生成时只定有效期，不绑人也不绑配置 */
-export const createInviteCode = (payload: InviteCodeCreatePayload) =>
-  http.post<InviteCodeItem>('/api/admin/invite-code/create', payload)
-
-/** 启用/禁用：禁用后发不出这个码，有效期与使用记录保留 */
-export const setInviteCodeEnabled = (id: number, enabled: boolean) =>
-  http.put<void>(`/api/admin/invite-code/${id}/enabled?enabled=${enabled}`)
-
 export interface AppointmentItem {
   id: number
   candidateName: string
@@ -138,8 +108,9 @@ export interface AppointmentItem {
   voiceConfigName: string
   resumeId: number | null
   resumeName: string | null
-  inviteCodeId: number | null
+  /** 约面自身的邀请码（展示格式），建单时自动生成 */
   inviteCode: string | null
+  /** 完成截止时间：需在此时间之前完成面试 */
   interviewTime: string | null
   status: 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED'
   remark: string | null
@@ -158,20 +129,12 @@ export interface AppointmentCreatePayload {
 /** 约面列表：已摊平配置名 / 简历名 / 邀请码 */
 export const listAppointments = () => http.get<AppointmentItem[]>('/api/admin/appointment/list')
 
-/** 新建约面：简历在这里挂，不在面试配置上挂 */
+/** 新建约面：简历在这里挂，邀请码由后端自动生成 */
 export const createAppointment = (payload: AppointmentCreatePayload) =>
   http.post<number>('/api/admin/appointment/create', payload)
 
-/** 发送邀请码：只绑码不消耗次数，状态转已约面 */
-export const sendAppointmentInvite = (id: number, inviteCodeId: number) =>
-  http.post<void>(`/api/admin/appointment/${id}/send-invite`, { inviteCodeId })
-
-/** 编辑约面：改人/配置/时间/简历，带 inviteCodeId 就同时发码 */
-export interface AppointmentUpdatePayload extends AppointmentCreatePayload {
-  inviteCodeId?: number | null
-}
-
-export const updateAppointment = (id: number, payload: AppointmentUpdatePayload) =>
+/** 编辑约面：改人/配置/时间/简历，邀请码不变 */
+export const updateAppointment = (id: number, payload: AppointmentCreatePayload) =>
   http.put<void>(`/api/admin/appointment/${id}`, payload)
 
 export const deleteAppointment = (id: number) => http.delete<void>(`/api/admin/appointment/${id}`)
@@ -199,12 +162,23 @@ export interface InterviewRecordItem {
 export const listInterviewRecords = () =>
   http.get<InterviewRecordItem[]>('/api/admin/interview-record/list')
 
+/** 面试录像播放地址（MinIO 预签名 GET，1 小时有效） */
+export interface InterviewRecordRecording {
+  url: string
+  objectKey: string
+  size: number | null
+  uploadTime: string | null
+  expiresInSeconds: number | null
+}
+
+/** 获取单场面试录像地址：仅录像状态为 READY 时可取 */
+export const getInterviewRecordRecording = (sessionId: string) =>
+  http.get<InterviewRecordRecording>(`/api/admin/interview-record/${encodeURIComponent(sessionId)}/recording`)
+
 export interface DashboardStats {
-  /** 还能发给人的邀请码数量 */
-  availableCodes: number
-  /** 已建约面、还没发码 */
-  pendingInvite: number
-  /** 已发码、还没开考 */
+  /** 约面总数（不含已取消） */
+  totalAppointments: number
+  /** 已有邀请码、还没开考 */
   awaitingExam: number
   /** 正在考试 */
   inProgress: number

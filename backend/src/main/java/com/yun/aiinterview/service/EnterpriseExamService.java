@@ -5,14 +5,12 @@ import com.yun.aiinterview.entity.Appointment;
 import com.yun.aiinterview.entity.CandidateResume;
 import com.yun.aiinterview.entity.InterviewDialogue;
 import com.yun.aiinterview.entity.InterviewRecord;
-import com.yun.aiinterview.entity.InviteCode;
 import com.yun.aiinterview.entity.VoiceInterviewConfig;
 import com.yun.aiinterview.handler.BusinessException;
 import com.yun.aiinterview.mapper.AppointmentMapper;
 import com.yun.aiinterview.mapper.CandidateResumeMapper;
 import com.yun.aiinterview.mapper.InterviewDialogueMapper;
 import com.yun.aiinterview.mapper.InterviewRecordMapper;
-import com.yun.aiinterview.mapper.InviteCodeMapper;
 import com.yun.aiinterview.mapper.VoiceInterviewConfigMapper;
 import com.yun.aiinterview.pojo.dto.ExamCodeDTO;
 import com.yun.aiinterview.pojo.dto.ExamDialogueDTO;
@@ -37,14 +35,13 @@ import java.util.UUID;
  * 企业邀约面试（候选人入口）：
  * 邀请码校验 -> 姓名/手机号核验 -> 查看约面信息 -> 登记正式考试（interview_record）-> 开始/结束。
  * <p>
- * 一条约面（appointment）凭它占用的邀请码进入；考试记录与个人自助会话（voice_interview_session）分表。
+ * 邀请码是 appointment 上的字段，直接按码查约面；考试记录与个人自助会话（voice_interview_session）分表。
  */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class EnterpriseExamService {
 
-    private final InviteCodeMapper inviteCodeMapper;
     private final AppointmentMapper appointmentMapper;
     private final VoiceInterviewConfigMapper voiceConfigMapper;
     private final CandidateResumeMapper candidateResumeMapper;
@@ -54,18 +51,18 @@ public class EnterpriseExamService {
     private final MinioStorageService minioStorageService;
     private final ModelConfigService modelConfigService;
 
-    /** 一次校验取齐的三张表：码、约面、面试配置 */
-    private record Resolved(InviteCode code, Appointment appointment, VoiceInterviewConfig config) {
+    /** 一次校验取齐的两张表：约面、面试配置 */
+    private record Resolved(Appointment appointment, VoiceInterviewConfig config) {
     }
 
     // ==================== 第一步：校验邀请码 ====================
 
     public ExamInviteCheckVO checkInvite(ExamCodeDTO dto) {
         Resolved r = resolve(dto == null ? null : dto.getCode());
+        String code = r.appointment().getInviteCode();
         return new ExamInviteCheckVO(
-                InviteCodeGenerator.normalize(r.code().getCode()),
-                InviteCodeGenerator.format(r.code().getCode()),
-                r.code().getExpireAt());
+                InviteCodeGenerator.normalize(code),
+                InviteCodeGenerator.format(code));
     }
 
     // ==================== 第二步：补全个人信息并展示约面信息 ====================
@@ -88,7 +85,6 @@ public class EnterpriseExamService {
                 c.getConfigName(),
                 c.getDurationMinutes(),
                 a.getInterviewTime(),
-                r.code().getExpireAt(),
                 resumeName,
                 a.getRemark());
     }
@@ -139,13 +135,6 @@ public class EnterpriseExamService {
                 .build();
         interviewRecordMapper.insert(record);
 
-        // 审计：邀请码最近一次兑换时间与手机号
-        InviteCode codeUpdate = new InviteCode();
-        codeUpdate.setId(r.code().getId());
-        codeUpdate.setLastUsedAt(now);
-        codeUpdate.setLastUsedPhone(a.getCandidatePhone());
-        inviteCodeMapper.updateById(codeUpdate);
-
         log.info("企业面试登记：sessionId={}, appointmentId={}, candidate={}",
                 sessionId, a.getId(), a.getCandidateName());
         return toSessionVO(record, c);
@@ -165,6 +154,11 @@ public class EnterpriseExamService {
         if (InterviewRecord.STATUS_FINISHED.equals(record.getSessionStatus())
                 || InterviewRecord.STATUS_ABORTED.equals(record.getSessionStatus())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "本场面试已结束，无法再次开始");
+        }
+        // 约面时间是完成截止时间：超过截止时间不能再开考
+        LocalDateTime deadline = deadlineOf(record);
+        if (deadline != null && !deadline.isAfter(LocalDateTime.now())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "已超过本次约面的截止时间，无法开始面试");
         }
         if (InterviewRecord.STATUS_CREATED.equals(record.getSessionStatus())) {
             LocalDateTime now = LocalDateTime.now();
@@ -201,19 +195,28 @@ public class EnterpriseExamService {
         finalizeRecord(record, now);
     }
 
-    /** 倒计时到点：进行中且已超时的记录自动结算为已完成（避免页面停留不点结束一直占着进行中） */
+    /** 倒计时到点：进行中且已超过「预计时长」或「约面完成截止时间」的记录自动结算为已完成 */
     private void finalizeIfExpired(InterviewRecord record) {
         if (!InterviewRecord.STATUS_IN_PROGRESS.equals(record.getSessionStatus())) {
             return;
         }
-        if (record.getStartTime() == null || record.getDurationMinutes() == null) {
+        if (record.getStartTime() == null) {
             return;
         }
-        LocalDateTime deadline = record.getStartTime().plusMinutes(record.getDurationMinutes());
-        if (LocalDateTime.now().isBefore(deadline)) {
+        LocalDateTime deadline = deadlineOf(record);
+        if (deadline != null && !LocalDateTime.now().isBefore(deadline)) {
+            finalizeRecord(record, deadline);
+            log.info("企业面试超过约面截止时间自动结算：sessionId={}", record.getSessionId());
             return;
         }
-        finalizeRecord(record, deadline);
+        if (record.getDurationMinutes() == null) {
+            return;
+        }
+        LocalDateTime durationEnd = record.getStartTime().plusMinutes(record.getDurationMinutes());
+        if (LocalDateTime.now().isBefore(durationEnd)) {
+            return;
+        }
+        finalizeRecord(record, durationEnd);
         log.info("企业面试超时自动结算：sessionId={}", record.getSessionId());
     }
 
@@ -234,7 +237,8 @@ public class EnterpriseExamService {
         update.setStatus(Appointment.STATUS_COMPLETED);
         update.setUpdateTime(now);
         appointmentMapper.updateById(update);
-        log.info("企业面试结束：sessionId={}, durationSeconds={}", record.getSessionId(), record.getDurationSeconds());
+        log.info("企业面试结束：sessionId={}, durationSeconds={}",
+                record.getSessionId(), record.getDurationSeconds());
     }
 
     // ==================== 考试结束产物：录像 + 对话记忆 ====================
@@ -323,15 +327,16 @@ public class EnterpriseExamService {
         if (appointmentId == null) {
             return null;
         }
-        InviteCode code = inviteCodeMapper.selectOne(
-                new LambdaQueryWrapper<InviteCode>().eq(InviteCode::getAppointmentId, appointmentId));
-        return code == null ? null : code.getCode();
+        // 邀请码直接存在约面表上，完成面试也不清空，作为这单的历史快照
+        Appointment appointment = appointmentMapper.selectById(appointmentId);
+        return appointment == null ? null : appointment.getInviteCode();
     }
 
     // ==================== 内部方法 ====================
 
     /**
-     * 校验一个邀请码现在能不能用：存在、启用、未过期、已分配给约面、约面未取消/未完成、配置还在。
+     * 校验一个邀请码现在能不能用：按 appointment.invite_code 查约面，
+     * 约面存在、未取消/未完成、配置还在、未超过完成截止时间。
      * 任何一项不满足都给出明确原因，候选人能看懂该找面试官还是重新输入。
      */
     private Resolved resolve(String rawCode) {
@@ -343,24 +348,10 @@ public class EnterpriseExamService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "邀请码格式不正确，请检查后重新输入");
         }
 
-        InviteCode invite = inviteCodeMapper.selectOne(
-                new LambdaQueryWrapper<InviteCode>().eq(InviteCode::getCode, normalized));
-        if (invite == null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "邀请码不存在，请核对后重新输入");
-        }
-        if (!Boolean.TRUE.equals(invite.getEnabled())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "该邀请码已被禁用，请联系面试官");
-        }
-        if (invite.getExpireAt() != null && !invite.getExpireAt().isAfter(LocalDateTime.now())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "该邀请码已过期，请联系面试官");
-        }
-        if (invite.getAppointmentId() == null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "该邀请码尚未分配给候选人，请联系面试官");
-        }
-
-        Appointment appointment = appointmentMapper.selectById(invite.getAppointmentId());
+        Appointment appointment = appointmentMapper.selectOne(
+                new LambdaQueryWrapper<Appointment>().eq(Appointment::getInviteCode, normalized));
         if (appointment == null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "邀请码对应的约面不存在，请联系面试官");
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "邀请码不存在或已失效，请核对后重新输入");
         }
         if (Appointment.STATUS_CANCELLED.equals(appointment.getStatus())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "该约面已取消，无法参加面试");
@@ -368,12 +359,16 @@ public class EnterpriseExamService {
         if (Appointment.STATUS_COMPLETED.equals(appointment.getStatus())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "该约面已完成，无法再次进入");
         }
+        // 约面时间是完成截止时间：超过后不能再进入面试
+        if (appointment.getInterviewTime() != null && !appointment.getInterviewTime().isAfter(LocalDateTime.now())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "已超过本次约面的完成截止时间，无法参加面试，请联系面试官");
+        }
 
         VoiceInterviewConfig config = voiceConfigMapper.selectById(appointment.getVoiceConfigId());
         if (config == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "面试配置不存在或已删除，请联系面试官");
         }
-        return new Resolved(invite, appointment, config);
+        return new Resolved(appointment, config);
     }
 
     /** 姓名 + 手机号必须与约面登记的一致，不一致统一提示，不区分是哪一项错 */
@@ -430,6 +425,15 @@ public class EnterpriseExamService {
         return new ExamVoiceVO(model.apiKey(), model.workspaceId(), voice);
     }
 
+    /** 约面的完成截止时间（无约面或无排期返回 null） */
+    private LocalDateTime deadlineOf(InterviewRecord record) {
+        if (record.getAppointmentId() == null) {
+            return null;
+        }
+        Appointment appointment = appointmentMapper.selectById(record.getAppointmentId());
+        return appointment == null ? null : appointment.getInterviewTime();
+    }
+
     /** 从记录反查面试配置（约面或配置被删时返回 null，走快照兜底） */
     private VoiceInterviewConfig configOf(InterviewRecord record) {
         if (record.getAppointmentId() == null) {
@@ -454,10 +458,21 @@ public class EnterpriseExamService {
         }
 
         Long remainingSeconds = null;
-        if (record.getStartTime() != null && record.getDurationMinutes() != null) {
-            long total = record.getDurationMinutes() * 60L;
-            long elapsed = Math.max(0, Duration.between(record.getStartTime(), LocalDateTime.now()).getSeconds());
-            remainingSeconds = Math.max(0, total - elapsed);
+        if (record.getStartTime() != null) {
+            LocalDateTime now = LocalDateTime.now();
+            // 已开始：剩余时间取「预计时长剩余」与「距约面完成截止时间」两者较小值
+            Long remaining = null;
+            if (record.getDurationMinutes() != null) {
+                long total = record.getDurationMinutes() * 60L;
+                long elapsed = Math.max(0, Duration.between(record.getStartTime(), now).getSeconds());
+                remaining = Math.max(0, total - elapsed);
+            }
+            LocalDateTime deadline = deadlineOf(record);
+            if (deadline != null) {
+                long untilDeadline = Math.max(0, Duration.between(now, deadline).getSeconds());
+                remaining = remaining == null ? untilDeadline : Math.min(remaining, untilDeadline);
+            }
+            remainingSeconds = remaining;
         }
         String configName = config == null ? null : config.getConfigName();
         String voice = config == null || config.getVoice() == null || config.getVoice().isBlank()

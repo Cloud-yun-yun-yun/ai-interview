@@ -89,8 +89,7 @@ const infoItems = computed(() => {
     { label: '面试岗位', value: info.directionName || '—' },
     { label: '考试配置', value: info.configName || '—' },
     { label: '预计时长', value: info.durationMinutes ? `${info.durationMinutes} 分钟` : '不限时' },
-    { label: '预约时间', value: formatTime(info.interviewTime, '未指定') },
-    { label: '截止时间', value: formatTime(info.expireAt, '长期有效') },
+    { label: '完成截止时间', value: formatTime(info.interviewTime, '未指定') },
     { label: '绑定简历', value: info.resumeName || '未绑定简历' }
   ]
 })
@@ -278,10 +277,10 @@ onBeforeUnmount(stopStreams)
         <div class="tips-box">
           <p class="tips-title">考前须知</p>
           <ul>
-            <li>本场为企业正式面试，进入后将按预计时长开始计时，请合理安排时间。</li>
+            <li>本场为企业正式面试，「完成截止时间」表示需在该时间之前完成整场面试，请合理安排时间。</li>
             <li>面试全程需要摄像头与麦克风，请在下方完成授权后再点击「进入面试」。</li>
             <li>建议使用 Chrome / Edge 浏览器，在安静环境下佩戴耳机独立作答。</li>
-            <li>面试开始后中途退出视为放弃本次面试，请勿刷新或关闭页面。</li>
+            <li>进入面试后请勿刷新或关闭页面；确认结束/挂断后本次面试将立即结束且不可恢复。</li>
           </ul>
         </div>
 

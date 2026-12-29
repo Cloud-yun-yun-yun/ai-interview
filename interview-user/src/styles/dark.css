@@ -361,3 +361,46 @@ html.dark .start-btn:disabled { background: #2c3a52 !important; color: #7e8ca6 !
 html.dark .name-with-icon .el-icon { color: #94a3bb !important; }
 html.dark .status-text-wrapper { color: #c3cddd !important; }
 html.dark .el-form-item__label { color: #c3cddd !important; }
+
+/* ============ 13. 企业面试准备页 enterpriseInvite / enterpriseConfirm ============ */
+html.dark .invite-card,
+html.dark .confirm-card {
+  background: #1d293d !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35) !important;
+}
+html.dark .invite-card .title,
+html.dark .confirm-card .title { color: #e6ebf5 !important; }
+html.dark .invite-card .subtitle,
+html.dark .confirm-card .subtitle { color: #b6c2d6 !important; }
+html.dark .invite-card .desc,
+html.dark .invite-card .foot-tip,
+html.dark .confirm-card .foot-tip { color: #7e8ca6 !important; }
+html.dark .code-chip {
+  background: rgba(98, 106, 239, 0.16) !important;
+  color: #a5b4fc !important;
+}
+html.dark .change-link { color: #94a3bb !important; }
+html.dark .change-link:hover { color: #a5b4fc !important; }
+html.dark .field-label { color: #c3cddd !important; }
+html.dark .info-grid { background: #243248 !important; }
+html.dark .info-label { color: #94a3bb !important; }
+html.dark .info-value { color: #e6ebf5 !important; }
+html.dark .tips-box {
+  background: rgba(230, 162, 60, 0.1) !important;
+  border-color: rgba(230, 162, 60, 0.28) !important;
+}
+html.dark .tips-title { color: #e8bb78 !important; }
+html.dark .tips-box ul { color: #cdb287 !important; }
+html.dark .device-box { border-color: #2c3a52 !important; }
+html.dark .device-title,
+html.dark .device-name { color: #c3cddd !important; }
+html.dark .device-status.ok { color: #5fd39e !important; background: rgba(34, 160, 107, 0.18) !important; }
+html.dark .device-status.wait { color: #e0b45c !important; background: rgba(160, 122, 44, 0.18) !important; }
+html.dark .ghost-btn {
+  background: transparent !important;
+  color: #a5b4fc !important;
+  border-color: #626aef !important;
+}
+html.dark .ghost-btn:hover { background: rgba(98, 106, 239, 0.16) !important; }
+html.dark .code-input .el-input__wrapper { box-shadow: 0 0 0 1.5px #3c4d6a inset !important; }
+html.dark .code-input .el-input__inner { color: #e6ebf5 !important; }

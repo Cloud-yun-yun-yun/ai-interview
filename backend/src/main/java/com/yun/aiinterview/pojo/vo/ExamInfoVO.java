@@ -15,10 +15,8 @@ public record ExamInfoVO(
         String configName,
         /** 预计面试时长（分钟），为空表示不限时 */
         Integer durationMinutes,
-        /** 预约的面试时间，可为空 */
+        /** 完成截止时间，可为空（不设截止时间） */
         LocalDateTime interviewTime,
-        /** 邀请码有效期截止时间，为空表示长期有效 */
-        LocalDateTime expireAt,
         /** 约面绑定的候选人简历名称，可为空 */
         String resumeName,
         /** 约面备注（给候选人的提示） */

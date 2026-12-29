@@ -2,9 +2,11 @@ package com.yun.aiinterview.service;
 
 import com.yun.aiinterview.handler.BusinessException;
 import io.minio.BucketExistsArgs;
+import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.http.Method;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
+import java.util.concurrent.TimeUnit;
 
 /**
  * MinIO 对象存储：企业面试录像上传。
@@ -99,5 +102,21 @@ public class MinioStorageService {
             throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "录像上传失败：" + e.getMessage());
         }
         log.info("MinIO 上传完成：bucket={}, objectKey={}, size={}", bucket, objectKey, file.getSize());
+    }
+
+    /** 生成对象的临时访问地址（GET 预签名），管理端播放 / 下载面试录像用 */
+    public String presignedGetUrl(String objectKey, int expirySeconds) {
+        MinioClient mc = client();
+        try {
+            return mc.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+                    .method(Method.GET)
+                    .bucket(bucket)
+                    .object(objectKey)
+                    .expiry(expirySeconds, TimeUnit.SECONDS)
+                    .build());
+        } catch (Exception e) {
+            log.error("MinIO 生成预签名地址失败：bucket={}, objectKey={}", bucket, objectKey, e);
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "生成录像访问地址失败：" + e.getMessage());
+        }
     }
 }
