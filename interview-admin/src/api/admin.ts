@@ -175,6 +175,10 @@ export interface InterviewRecordRecording {
 export const getInterviewRecordRecording = (sessionId: string) =>
   http.get<InterviewRecordRecording>(`/api/admin/interview-record/${encodeURIComponent(sessionId)}/recording`)
 
+/** 删除面试记录：后端同步清理录像、对话记忆与个人记忆 */
+export const deleteInterviewRecord = (sessionId: string) =>
+  http.delete<void>(`/api/admin/interview-record/${encodeURIComponent(sessionId)}`)
+
 export interface DashboardStats {
   /** 约面总数（不含已取消） */
   totalAppointments: number
@@ -184,21 +188,13 @@ export interface DashboardStats {
   inProgress: number
   /** 已完成人数 */
   finished: number
-  /** 未来 14 天面试排期（含 0 人的日子，保证横轴连续） */
-  schedule: Array<{
+  /** 近 14 天完成趋势：每日完成人数 + 累计完成人数 */
+  completionTrend: Array<{
     date: string
     label: string
-    weekday: string
     count: number
-    names: string[]
+    total: number
   }>
-  /** 面试记录状态构成 */
-  recordStatus: {
-    finished: number
-    inProgress: number
-    aborted: number
-    notStarted: number
-  }
 }
 
 /** 工作台统计：可用码 / 队列人数 / 排期 / 记录状态 / 方向分布 */

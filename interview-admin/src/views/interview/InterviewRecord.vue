@@ -1,10 +1,11 @@
 ﻿<script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import FilterCard from '@/components/admin/FilterCard.vue'
 import TableCard from '@/components/admin/TableCard.vue'
 import {
+  deleteInterviewRecord,
   getInterviewRecordRecording,
   listInterviewRecords,
   type InterviewRecordItem,
@@ -165,12 +166,26 @@ function formatSize(bytes?: number | null) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-async function copySession(sessionId: string) {
+async function removeRecord(row: InterviewRecordItem) {
   try {
-    await navigator.clipboard.writeText(sessionId)
-    ElMessage.success('会话 ID 已复制')
+    await ElMessageBox.confirm(
+      `确认删除「${row.candidateName}」的面试记录吗？本场录像、对话记忆将一并删除且不可恢复（约面记录保留）。`,
+      '删除面试记录',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
   } catch {
-    ElMessage.warning(`复制失败，请手动选择：${sessionId}`)
+    return
+  }
+  try {
+    await deleteInterviewRecord(row.sessionId)
+    ElMessage.success('面试记录已删除')
+    if (current.value?.sessionId === row.sessionId) {
+      detailVisible.value = false
+      current.value = null
+    }
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '删除失败')
   }
 }
 
@@ -275,7 +290,7 @@ function formatTime(value?: string | null) {
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">查看详情</el-button>
-          <el-button link type="primary" @click="copySession(row.sessionId)">复制 ID</el-button>
+          <el-button link type="danger" @click="removeRecord(row)">删除</el-button>
         </template>
       </el-table-column>
     </TableCard>

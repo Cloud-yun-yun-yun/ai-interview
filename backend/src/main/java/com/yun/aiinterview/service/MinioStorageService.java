@@ -6,6 +6,7 @@ import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import io.minio.http.Method;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -117,6 +118,24 @@ public class MinioStorageService {
         } catch (Exception e) {
             log.error("MinIO 生成预签名地址失败：bucket={}, objectKey={}", bucket, objectKey, e);
             throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "生成录像访问地址失败：" + e.getMessage());
+        }
+    }
+
+    /** 删除对象（不存在时 MinIO 也视为成功，调用方可不做存在性预判） */
+    public void removeObject(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) {
+            return;
+        }
+        MinioClient mc = client();
+        try {
+            mc.removeObject(RemoveObjectArgs.builder()
+                    .bucket(bucket)
+                    .object(objectKey)
+                    .build());
+            log.info("MinIO 对象已删除：bucket={}, objectKey={}", bucket, objectKey);
+        } catch (Exception e) {
+            log.error("MinIO 删除对象失败：bucket={}, objectKey={}", bucket, objectKey, e);
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "删除录像失败：" + e.getMessage());
         }
     }
 }

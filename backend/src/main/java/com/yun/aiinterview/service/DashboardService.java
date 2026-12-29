@@ -9,8 +9,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -20,13 +20,16 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * 工作台统计：还有多少人没面、多少人正在面、多少人面完了。
- * 不统计得分（评分不做），不统计比例，不做趋势（数据量还撑不起趋势解读）。
+ * 工作台统计：约面进度 + 近 14 天完成人数趋势。
+ * 约面时间是截止时间，不统计未来排期；只统计实际完成的记录，方便管理员回看录像。
  */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class DashboardService {
+
+    /** 趋势图窗口天数（含今天） */
+    private static final int TREND_DAYS = 14;
 
     private final AppointmentMapper appointmentMapper;
     private final InterviewRecordMapper recordMapper;
@@ -39,7 +42,7 @@ public class DashboardService {
 
         long totalAppointments = active.size();
 
-        // 3) 会话侧：完成人数（有 FINISHED 记录）、进行中
+        // 会话侧：完成人数（有 FINISHED 记录）、进行中
         List<InterviewRecord> records = recordMapper.selectList(null);
         Set<Long> completedIds = records.stream()
                 .filter(r -> InterviewRecord.STATUS_FINISHED.equals(r.getSessionStatus())
@@ -65,55 +68,51 @@ public class DashboardService {
                 .filter(a -> !completedIds.contains(a.getId()) && !inProgressIds.contains(a.getId()))
                 .count();
 
-        // 4) 未来 14 天面试排期：哪天有几个人面，HR 看这个避开撞车
-        LocalDate today = LocalDate.now();
-        LocalDate lastDay = today.plusDays(13);
-        Map<LocalDate, List<String>> namesByDay = new TreeMap<>();
-        for (LocalDate d = today; !d.isAfter(lastDay); d = d.plusDays(1)) {
-            namesByDay.put(d, new ArrayList<>());
-        }
-        for (Appointment a : active) {
-            if (a.getInterviewTime() == null) {
-                continue;
-            }
-            List<String> bucket = namesByDay.get(a.getInterviewTime().toLocalDate());
-            if (bucket != null) {
-                bucket.add(a.getCandidateName() == null ? "未命名候选人" : a.getCandidateName());
-            }
-        }
-        List<DashboardStatsVO.ScheduleDayVO> schedule = new ArrayList<>();
-        namesByDay.forEach((d, names) -> schedule.add(new DashboardStatsVO.ScheduleDayVO(
-                d.toString(),
-                String.format("%02d-%02d", d.getMonthValue(), d.getDayOfMonth()),
-                weekdayCn(d.getDayOfWeek()),
-                names.size(),
-                names)));
-
-        // 6) 面试记录状态构成：看还有多少条没看、多少条挂着没面完
-        DashboardStatsVO.RecordStatusVO recordStatus = new DashboardStatsVO.RecordStatusVO(
-                records.stream().filter(r -> InterviewRecord.STATUS_FINISHED.equals(r.getSessionStatus())).count(),
-                records.stream().filter(r -> InterviewRecord.STATUS_IN_PROGRESS.equals(r.getSessionStatus())).count(),
-                records.stream().filter(r -> InterviewRecord.STATUS_ABORTED.equals(r.getSessionStatus())).count(),
-                records.stream().filter(r -> InterviewRecord.STATUS_CREATED.equals(r.getSessionStatus())).count());
-
         return new DashboardStatsVO(
                 totalAppointments,
                 awaitingExam,
                 inProgress,
                 completedIds.size(),
-                schedule,
-                recordStatus);
+                buildCompletionTrend(records));
     }
 
-    private static String weekdayCn(DayOfWeek dow) {
-        return switch (dow) {
-            case MONDAY -> "周一";
-            case TUESDAY -> "周二";
-            case WEDNESDAY -> "周三";
-            case THURSDAY -> "周四";
-            case FRIDAY -> "周五";
-            case SATURDAY -> "周六";
-            case SUNDAY -> "周日";
-        };
+    /**
+     * 近 14 天完成趋势：柱状为每日完成人数，折线为累计完成人数。
+     * 完成日期优先取结束时间，缺失时退到更新时间 / 创建时间。
+     */
+    private List<DashboardStatsVO.CompletionDayVO> buildCompletionTrend(List<InterviewRecord> records) {
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusDays(TREND_DAYS - 1L);
+        Map<LocalDate, Long> countByDay = new TreeMap<>();
+
+        for (InterviewRecord r : records) {
+            if (!InterviewRecord.STATUS_FINISHED.equals(r.getSessionStatus())) {
+                continue;
+            }
+            LocalDateTime finishedAt = r.getEndTime() != null ? r.getEndTime()
+                    : (r.getUpdateTime() != null ? r.getUpdateTime() : r.getCreateTime());
+            if (finishedAt == null) {
+                continue;
+            }
+            LocalDate day = finishedAt.toLocalDate();
+            countByDay.merge(day, 1L, Long::sum);
+        }
+
+        // 窗口开始前已完成的人计入累计基数，保证折线代表总累计进度
+        long cumulative = countByDay.entrySet().stream()
+                .filter(e -> e.getKey().isBefore(start))
+                .mapToLong(Map.Entry::getValue)
+                .sum();
+        List<DashboardStatsVO.CompletionDayVO> trend = new ArrayList<>();
+        for (LocalDate d = start; !d.isAfter(today); d = d.plusDays(1)) {
+            long count = countByDay.getOrDefault(d, 0L);
+            cumulative += count;
+            trend.add(new DashboardStatsVO.CompletionDayVO(
+                    d.toString(),
+                    String.format("%02d-%02d", d.getMonthValue(), d.getDayOfMonth()),
+                    count,
+                    cumulative));
+        }
+        return trend;
     }
 }

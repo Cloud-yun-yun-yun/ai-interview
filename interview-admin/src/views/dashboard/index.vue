@@ -3,20 +3,20 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts/core'
-import { BarChart, PieChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { getDashboardStats, type DashboardStats } from '@/api/admin'
 
-/** 按需引入：柱状图 + 饼图 + 坐标轴/提示框/图例，避免把整个 echarts 打进包里 */
-echarts.use([BarChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+/** 按需引入：柱状 + 折线组合图，避免把整个 echarts 打进包里 */
+echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
 const router = useRouter()
 
 const loading = ref(false)
 const stats = ref<DashboardStats | null>(null)
 
-/** 四个数字卡：约面总数 → 待面试 → 进行中 → 已完成，正好是一条链路 */
+/** 四个数字卡：约面总数 → 待面试 → 进行中 → 已完成 */
 const statCards = computed(() => {
   const s = stats.value
   return [
@@ -55,51 +55,34 @@ const statCards = computed(() => {
   ]
 })
 
-const schedule = computed(() => stats.value?.schedule ?? [])
-const scheduleTotal = computed(() => schedule.value.reduce((sum, d) => sum + d.count, 0))
-const busiest = computed(() => {
-  const max = schedule.value.reduce((m, d) => Math.max(m, d.count), 0)
-  if (!max) return ''
-  const day = schedule.value.find((d) => d.count === max)
-  return day ? `${day.label} ${day.weekday}（${max} 人）` : ''
-})
-
-const recordStatus = computed(() => stats.value?.recordStatus)
-const recordTotal = computed(() => {
-  const r = recordStatus.value
-  return r ? r.finished + r.inProgress + r.aborted + r.notStarted : 0
+const completionTrend = computed(() => stats.value?.completionTrend ?? [])
+const completedInWindow = computed(() => {
+  const list = completionTrend.value
+  return list.length ? (list[list.length - 1]?.total ?? 0) : 0
 })
 
 const shortcuts = [
   { title: '约面管理', desc: '安排候选人面试', icon: 'AlarmClock', path: '/interview/appointment' },
-  { title: '面试记录', desc: '看谁考完、考了多久', icon: 'Tickets', path: '/interview/record' },
+  { title: '面试记录', desc: '看谁考完、查看回放', icon: 'Tickets', path: '/interview/record' },
   { title: 'AI 考试配置', desc: '配置方向/音色/时长', icon: 'Setting', path: '/ai/exam-config' },
   { title: 'API Key 配置', desc: '配置并测试全局模型', icon: 'Key', path: '/ai/api-key' },
 ]
 
-const scheduleEl = ref<HTMLElement>()
-const statusEl = ref<HTMLElement>()
-let scheduleChart: echarts.ECharts | null = null
-let statusChart: echarts.ECharts | null = null
+const trendEl = ref<HTMLElement>()
+let trendChart: echarts.ECharts | null = null
 let observer: ResizeObserver | null = null
 
 onMounted(async () => {
   await load()
   await nextTick()
-  initCharts()
-  observer = new ResizeObserver(() => {
-    scheduleChart?.resize()
-    statusChart?.resize()
-  })
-  ;[scheduleEl, statusEl].forEach((el) => {
-    if (el.value) observer?.observe(el.value)
-  })
+  initChart()
+  observer = new ResizeObserver(() => trendChart?.resize())
+  if (trendEl.value) observer.observe(trendEl.value)
 })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
-  scheduleChart?.dispose()
-  statusChart?.dispose()
+  trendChart?.dispose()
 })
 
 async function load() {
@@ -113,33 +96,35 @@ async function load() {
   }
 }
 
-function initCharts() {
-  // 没数据的图是 v-show 隐藏的，容器尺寸为 0，先别 init
-  if (scheduleEl.value && scheduleTotal.value) {
-    scheduleChart = echarts.init(scheduleEl.value)
-    scheduleChart.setOption(buildScheduleOption())
-  }
-  if (statusEl.value && recordTotal.value) {
-    statusChart = echarts.init(statusEl.value)
-    statusChart.setOption(buildStatusOption())
-  }
+function initChart() {
+  // 没数据时容器被 v-show 隐藏，尺寸为 0，先不初始化
+  if (!trendEl.value || !completedInWindow.value) return
+  trendChart = echarts.init(trendEl.value)
+  trendChart.setOption(buildTrendOption())
 }
 
-/** 排期柱状图：看哪天堆了几个人；>=3 人标琥珀色提醒错开 */
-function buildScheduleOption() {
-  const today = schedule.value[0]?.date
-  const days = schedule.value
+/** 单一组合图：柱 = 当日完成人数，折线 = 累计完成人数（看每天多少、整体趋势） */
+function buildTrendOption() {
+  const days = completionTrend.value
+  const today = days[days.length - 1]?.date
   return {
-    grid: { left: 8, right: 12, top: 26, bottom: 4, containLabel: true },
+    legend: {
+      top: 0,
+      right: 8,
+      itemWidth: 12,
+      itemHeight: 8,
+      textStyle: { color: '#7d8694', fontSize: 12 },
+      data: ['当日完成', '累计完成'],
+    },
+    grid: { left: 10, right: 14, top: 36, bottom: 6, containLabel: true },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       formatter: (params: any) => {
-        const p = Array.isArray(params) ? params[0] : params
-        const day = days[p.dataIndex]
+        const list = Array.isArray(params) ? params : [params]
+        const day = days[list[0]?.dataIndex]
         if (!day) return ''
-        const who = day.names.length ? `<br/>${day.names.join('<br/>')}` : '<br/>这天没人约'
-        return `${day.date} ${day.weekday}<br/><b>${day.count}</b> 人${who}`
+        return `${day.date}<br/>当日完成：<b>${day.count}</b> 人<br/>累计完成：<b>${day.total}</b> 人`
       },
     },
     xAxis: {
@@ -151,34 +136,38 @@ function buildScheduleOption() {
         color: '#4a453a',
         fontSize: 11,
         interval: 0,
-        lineHeight: 15,
-        // 横轴只标“日”，没人约的日子不标字；今天和有人约的日子再补一行星期
-        formatter: (value: string, index: number) => {
-          const day = days[index]
-          if (!day) return value
-          if (!day.count && index !== 0) return ''
-          const dayOfMonth = day.date.slice(8)
-          // 跨月那天写成「1/1」，不然 27…09 连起来会读错月份
-          const head = dayOfMonth === '01' ? `${Number(day.date.slice(5, 7))}/1` : dayOfMonth
-          return `${head}\n${day.weekday}`
-        },
+        formatter: (value: string) => value.slice(3),
       },
     },
-    yAxis: {
-      type: 'value',
-      minInterval: 1,
-      splitLine: { lineStyle: { color: '#efe9db' } },
-      axisLabel: { color: '#8a8274', fontSize: 12 },
-    },
+    yAxis: [
+      {
+        type: 'value',
+        name: '当日',
+        minInterval: 1,
+        nameTextStyle: { color: '#8a8274', fontSize: 11 },
+        splitLine: { lineStyle: { color: '#efe9db' } },
+        axisLabel: { color: '#8a8274', fontSize: 12 },
+      },
+      {
+        type: 'value',
+        name: '累计',
+        minInterval: 1,
+        nameTextStyle: { color: '#8a8274', fontSize: 11 },
+        splitLine: { show: false },
+        axisLabel: { color: '#8a8274', fontSize: 12 },
+      },
+    ],
     series: [
       {
+        name: '当日完成',
         type: 'bar',
         barMaxWidth: 26,
+        yAxisIndex: 0,
         data: days.map((d) => ({
           value: d.count,
           itemStyle: {
             borderRadius: [4, 4, 0, 0],
-            color: d.date === today ? '#1e4266' : d.count >= 3 ? '#a8762a' : '#8fa9c0',
+            color: d.date === today ? '#1e4266' : '#8fa9c0',
           },
         })),
         label: {
@@ -189,38 +178,16 @@ function buildScheduleOption() {
           formatter: (p: any) => (p.value ? String(p.value) : ''),
         },
       },
-    ],
-  }
-}
-
-/** 记录状态：环形图看“考完 / 在考 / 断了 / 还没开考”各多少条 */
-function buildStatusOption() {
-  const r = recordStatus.value
-  const data = [
-    { name: '已完成', value: r?.finished ?? 0, itemStyle: { color: '#4a7a4e' } },
-    { name: '进行中', value: r?.inProgress ?? 0, itemStyle: { color: '#2f5b86' } },
-    { name: '中断', value: r?.aborted ?? 0, itemStyle: { color: '#a8762a' } },
-    { name: '未开始', value: r?.notStarted ?? 0, itemStyle: { color: '#d9d2c2' } },
-  ]
-  return {
-    tooltip: { trigger: 'item', formatter: '{b}：{c} 条（{d}%）' },
-    legend: {
-      bottom: 0,
-      left: 'center',
-      itemWidth: 9,
-      itemHeight: 9,
-      textStyle: { color: '#7d8694', fontSize: 12 },
-    },
-    series: [
       {
-        type: 'pie',
-        radius: ['52%', '74%'],
-        center: ['50%', '44%'],
-        avoidLabelOverlap: true,
-        label: { show: false },
-        labelLine: { show: false },
-        emphasis: { scale: true, scaleSize: 4 },
-        data,
+        name: '累计完成',
+        type: 'line',
+        yAxisIndex: 1,
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2, color: '#a8762a' },
+        itemStyle: { color: '#a8762a' },
+        data: days.map((d) => d.total),
       },
     ],
   }
@@ -249,32 +216,21 @@ function go(path: string) {
       </el-card>
     </div>
 
-    <!-- 图表区：占满剩余高度，随窗口伸缩 -->
+    <!-- 唯一图表：近 14 天完成人数 + 累计趋势 -->
     <div class="chart-row">
       <el-card shadow="never" class="page-card chart-card">
         <template #header>
           <div class="card-head">
-            <span class="table-title">未来 14 天面试安排</span>
+            <span class="table-title">近 14 天面试完成趋势</span>
             <span class="card-tip">
-              共 {{ scheduleTotal }} 场<template v-if="busiest">，最挤的是 {{ busiest }}</template>
+              柱：当日完成人数 · 折线：累计完成人数<template v-if="completedInWindow"> · 累计 {{ completedInWindow }} 人</template>
             </span>
           </div>
         </template>
-        <div v-show="scheduleTotal" ref="scheduleEl" class="chart"></div>
-        <div v-if="!scheduleTotal" class="chart-empty">
-          未来两周还没有安排面试，去「约面管理」把时间定下来
+        <div v-show="completedInWindow" ref="trendEl" class="chart"></div>
+        <div v-if="!completedInWindow" class="chart-empty">
+          还没有完成的面试记录，考完后这里会展示每日完成人数与累计趋势
         </div>
-      </el-card>
-
-      <el-card shadow="never" class="page-card chart-card">
-        <template #header>
-          <div class="card-head">
-            <span class="table-title">面试记录状态</span>
-            <span class="card-tip">共 {{ recordTotal }} 条</span>
-          </div>
-        </template>
-        <div v-show="recordTotal" ref="statusEl" class="chart"></div>
-        <div v-if="!recordTotal" class="chart-empty">还没有面试记录</div>
       </el-card>
     </div>
 
@@ -370,7 +326,7 @@ function go(path: string) {
 
 .chart-row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   flex: 1;
   min-height: 240px;
@@ -391,7 +347,7 @@ function go(path: string) {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px 6px;
+  padding: 10px 16px 8px;
 }
 
 .card-head {
@@ -462,14 +418,13 @@ function go(path: string) {
   }
 
   .chart-row {
-    grid-template-columns: minmax(0, 1fr);
     flex: none;
   }
 
   .chart,
   .chart-empty {
     flex: none;
-    height: 260px;
+    height: 280px;
   }
 }
 
@@ -517,12 +472,3 @@ function go(path: string) {
   text-overflow: ellipsis;
 }
 </style>
-
-
-
-
-
-
-
-
-

@@ -1,8 +1,12 @@
 package com.yun.aiinterview.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.yun.aiinterview.entity.InterviewDialogue;
+import com.yun.aiinterview.entity.InterviewMemory;
 import com.yun.aiinterview.entity.InterviewRecord;
 import com.yun.aiinterview.handler.BusinessException;
+import com.yun.aiinterview.mapper.InterviewDialogueMapper;
+import com.yun.aiinterview.mapper.InterviewMemoryMapper;
 import com.yun.aiinterview.mapper.InterviewRecordMapper;
 import com.yun.aiinterview.pojo.vo.ExamRecordingVO;
 import com.yun.aiinterview.pojo.vo.InterviewRecordVO;
@@ -10,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -26,6 +31,8 @@ public class InterviewRecordService {
     private static final int RECORDING_URL_EXPIRES_SECONDS = 3600;
 
     private final InterviewRecordMapper recordMapper;
+    private final InterviewDialogueMapper dialogueMapper;
+    private final InterviewMemoryMapper memoryMapper;
     private final MinioStorageService minioStorageService;
 
     public List<InterviewRecordVO> list() {
@@ -74,6 +81,35 @@ public class InterviewRecordService {
                 record.getVideoSize(),
                 record.getVideoUploadTime(),
                 RECORDING_URL_EXPIRES_SECONDS);
+    }
+
+    /**
+     * 删除面试记录：同步清理本场对话记忆、个人记忆与 MinIO 录像。
+     * 仅删除面试记录本身，约面表记录保留；先删对象存储再删库，删除失败整体回滚。
+     */
+    @Transactional
+    public void delete(String sessionId) {
+        InterviewRecord record = recordMapper.selectOne(
+                new LambdaQueryWrapper<InterviewRecord>().eq(InterviewRecord::getSessionId, sessionId));
+        if (record == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "面试记录不存在：" + sessionId);
+        }
+        String objectKey = record.getVideoObjectKey();
+        if (objectKey != null && !objectKey.isBlank()) {
+            try {
+                minioStorageService.removeObject(objectKey);
+            } catch (RuntimeException e) {
+                // 录像对象清理失败不阻断记录删除，避免 MinIO 异常导致记录永远删不掉
+                log.warn("面试录像对象删除失败（继续删除记录）：sessionId={}, objectKey={}, error={}",
+                        sessionId, objectKey, e.getMessage());
+            }
+        }
+        dialogueMapper.delete(new LambdaQueryWrapper<InterviewDialogue>()
+                .eq(InterviewDialogue::getSessionId, sessionId));
+        memoryMapper.delete(new LambdaQueryWrapper<InterviewMemory>()
+                .eq(InterviewMemory::getSessionId, sessionId));
+        recordMapper.deleteById(record.getId());
+        log.info("面试记录已删除：sessionId={}, appointmentId={}", sessionId, record.getAppointmentId());
     }
 
     private String videoStatusText(String status) {
